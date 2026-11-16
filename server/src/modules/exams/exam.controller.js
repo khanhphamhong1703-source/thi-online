@@ -86,6 +86,32 @@ const getAttemptDetail = asyncHandler(async (req, res) => {
   res.json({ success: true, data });
 });
 
+const deleteAttempt = asyncHandler(async (req, res) => {
+  const data = await examService.deleteAttempt(
+    req.params.id,
+    req.params.attemptId,
+    req.user.id
+  );
+
+  await recordActivity({
+    req,
+    category: 'EXAM',
+    action: 'EXAM_ATTEMPT_DELETE',
+    targetType: 'EXAM',
+    targetId: req.params.id,
+    targetLabel: `${data.student.fullName} · ${data.title}`,
+    data: {
+      title: data.title,
+      fullName: data.student.fullName,
+      studentCode: data.student.studentCode,
+      attemptNumber: data.attemptNumber,
+      status: data.status,
+    },
+  });
+
+  res.json({ success: true, message: 'Đã xóa bài làm', data });
+});
+
 const regradeExamAttempts = asyncHandler(async (req, res) => {
   const data = await examService.regradeExamAttempts(req.params.id, req.user.id);
 
@@ -148,6 +174,7 @@ module.exports = {
   getResults,
   regradeExamAttempts,
   getAttemptDetail,
+  deleteAttempt,
   exportResults,
   importText,
 };

@@ -80,7 +80,7 @@ async function assertStudentAccessible(studentId, teacherId) {
         where: { class: { teacherId } },
         include: {
           class: {
-            select: { id: true, name: true, classCode: true, schoolYear: true, isArchived: true },
+            select: { id: true, name: true, schoolYear: true, isArchived: true },
           },
         },
       },

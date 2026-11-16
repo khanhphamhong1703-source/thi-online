@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { BookOpen, CalendarDays, Save, Hash } from 'lucide-react';
+import { BookOpen, CalendarDays, Save } from 'lucide-react';
 import { classApi } from '../../api/classes';
 import { getErrorMessage } from '../../api/client';
 import { useToast } from '../../contexts/ToastContext';
@@ -16,17 +16,7 @@ import LoadingState from '../LoadingState';
 
 const schema = z.object({
   name: z.string().trim().min(1, 'Vui lòng nhập tên lớp').max(100, 'Tên lớp tối đa 100 ký tự'),
-  classCode: z
-    .string()
-    .trim()
-    .min(1, 'Vui lòng nhập mã lớp')
-    .max(30, 'Mã lớp tối đa 30 ký tự')
-    .regex(/^[a-zA-Z0-9._-]+$/, 'Chỉ gồm chữ, số, dấu chấm, gạch dưới, gạch ngang'),
-  schoolYear: z
-    .string()
-    .trim()
-    .min(4, 'Vui lòng nhập năm học')
-    .max(20, 'Năm học tối đa 20 ký tự'),
+  schoolYear: z.string().trim().max(20, 'Năm học tối đa 20 ký tự').optional(),
   description: z.string().trim().max(500, 'Mô tả tối đa 500 ký tự').optional(),
 });
 
@@ -46,7 +36,7 @@ export default function ClassForm({ mode, classId }) {
     formState: { errors },
   } = useForm({
     resolver: zodResolver(schema),
-    defaultValues: { name: '', classCode: '', schoolYear: '', description: '' },
+    defaultValues: { name: '', schoolYear: '', description: '' },
   });
 
   useEffect(() => {
@@ -60,8 +50,7 @@ export default function ClassForm({ mode, classId }) {
         const classroom = data.data;
         reset({
           name: classroom.name,
-          classCode: classroom.classCode,
-          schoolYear: classroom.schoolYear,
+          schoolYear: classroom.schoolYear || '',
           description: classroom.description || '',
         });
       })
@@ -82,8 +71,7 @@ export default function ClassForm({ mode, classId }) {
     try {
       const payload = {
         name: values.name,
-        classCode: values.classCode,
-        schoolYear: values.schoolYear,
+        schoolYear: values.schoolYear || '',
         description: values.description || '',
       };
       const { data } = isEdit
@@ -158,30 +146,10 @@ export default function ClassForm({ mode, classId }) {
               </FormField>
 
               <FormField
-                label="Mã lớp"
-                htmlFor="classCode"
-                required
-                error={errors.classCode?.message}
-                hint="Mã lớp duy nhất trong phạm vi tài khoản của bạn."
-              >
-                <div className="relative">
-                  <Hash className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                  <Input
-                    id="classCode"
-                    placeholder="Ví dụ: 10A1"
-                    className="pl-9"
-                    invalid={Boolean(errors.classCode)}
-                    {...register('classCode')}
-                  />
-                </div>
-              </FormField>
-
-              <FormField
                 label="Năm học"
                 htmlFor="schoolYear"
-                required
                 error={errors.schoolYear?.message}
-                hint="Ví dụ: 2025-2026"
+                hint="Không bắt buộc, ví dụ: 2025-2026."
               >
                 <div className="relative">
                   <CalendarDays className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />

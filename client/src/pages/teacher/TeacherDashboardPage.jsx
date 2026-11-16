@@ -137,13 +137,10 @@ export default function TeacherDashboardPage() {
                             <span className="block font-semibold text-slate-900 group-hover:text-brand-700">
                               {classroom.name}
                             </span>
-                            <span className="block text-xs text-slate-500">
-                              {classroom.classCode}
-                            </span>
                           </span>
                         </Link>
                       </td>
-                      <td className="px-5 py-3.5 text-slate-600">{classroom.schoolYear}</td>
+                      <td className="px-5 py-3.5 text-slate-600">{classroom.schoolYear || '—'}</td>
                       <td className="px-5 py-3.5">
                         <Badge variant="info">
                           {classroom._count?.enrollments || 0} học sinh

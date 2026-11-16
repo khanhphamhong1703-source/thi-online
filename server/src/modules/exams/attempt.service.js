@@ -25,7 +25,6 @@ const {
 const publicClassSelect = {
   id: true,
   name: true,
-  classCode: true,
   schoolYear: true,
   isArchived: true,
 };
@@ -79,7 +78,6 @@ function publicExamSummary(exam, classes = []) {
     questionCount: totals.questionCount,
     totalPoints: totals.totalPoints,
     className: primaryClass?.name,
-    classCode: primaryClass?.classCode,
     schoolYear: primaryClass?.schoolYear,
     classes: activeClasses,
     teacherName: exam.teacher?.fullName,
@@ -198,7 +196,6 @@ async function lookupExamStudent({ accessCode, studentCode }) {
       studentCode: student.studentCode,
       fullName: student.fullName,
       className: enrollment.class.name,
-      classCode: enrollment.class.classCode,
     },
     attempt: {
       hasInProgress: Boolean(inProgress),
@@ -288,7 +285,6 @@ function buildExamSummary(exam) {
     subject: exam.subject,
     durationMinutes: exam.durationMinutes,
     className: exam.class?.name,
-    classCode: exam.class?.classCode,
     teacherName: exam.teacher?.fullName,
     questionCount: totals.questionCount,
     totalPoints: totals.totalPoints,

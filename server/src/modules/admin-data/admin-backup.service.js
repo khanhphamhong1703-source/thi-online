@@ -26,8 +26,7 @@ const userSchema = z.object({
 const classSchema = z.object({
   id: objectId,
   name: z.string().min(1),
-  classCode: z.string().min(1),
-  schoolYear: z.string().min(1),
+  schoolYear: nullableText,
   description: nullableText,
   teacherId: objectId,
   isArchived: z.boolean(),
@@ -108,6 +107,8 @@ const attemptSchema = z.object({
   answers: z.any().nullable().optional(),
   questionOrder: z.array(z.string().min(1)),
   optionOrders: z.any().nullable().optional(),
+  questionSnapshot: z.any().nullable().optional(),
+  trueFalseScoresSnapshot: z.any().nullable().optional(),
   score: z.number().nullable().optional(),
   maxScore: z.number().nullable().optional(),
   correctCount: z.number().int().nonnegative().nullable().optional(),
@@ -180,11 +181,6 @@ function validateRelations(data) {
   ensureUnique(data.users, (record) => record.id, 'ID người dùng');
   ensureUnique(data.users, (record) => record.username.toLowerCase(), 'username');
   ensureUnique(data.classes, (record) => record.id, 'ID lớp học');
-  ensureUnique(
-    data.classes,
-    (record) => `${record.teacherId}:${record.classCode}`,
-    'mã lớp trong cùng giáo viên'
-  );
   ensureUnique(data.students, (record) => record.id, 'ID học sinh');
   ensureUnique(data.students, (record) => record.studentCode, 'mã học sinh');
   ensureUnique(data.enrollments, (record) => record.id, 'ID ghi danh');

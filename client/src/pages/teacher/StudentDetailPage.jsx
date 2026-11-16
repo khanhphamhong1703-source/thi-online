@@ -206,7 +206,7 @@ export default function StudentDetailPage() {
                           {classroom.name}
                         </p>
                         <p className="text-xs text-slate-500">
-                          {classroom.classCode} · {classroom.schoolYear}
+                          {classroom.schoolYear || 'Chưa cập nhật năm học'}
                         </p>
                       </div>
                     </Link>

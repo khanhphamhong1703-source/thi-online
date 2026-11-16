@@ -38,6 +38,7 @@ export default function TeacherListPage() {
   const debouncedSearch = useDebounce(searchTerm, 400);
   const [status, setStatus] = useState('all');
   const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(20);
   const [data, setData] = useState({ items: [], pagination: null });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -69,7 +70,7 @@ export default function TeacherListPage() {
     setError('');
 
     adminApi
-      .listTeachers({ page, limit: 10, search: debouncedSearch, status })
+      .listTeachers({ page, limit, search: debouncedSearch, status })
       .then(({ data: payload }) => {
         if (!active) return;
         setData({ items: payload.data, pagination: payload.pagination });
@@ -87,7 +88,12 @@ export default function TeacherListPage() {
     return () => {
       active = false;
     };
-  }, [page, debouncedSearch, status, reloadKey, toast]);
+  }, [page, limit, debouncedSearch, status, reloadKey, toast]);
+
+  const handleLimitChange = (nextLimit) => {
+    setLimit(nextLimit);
+    setPage(1);
+  };
 
   const handleSearchChange = (event) => {
     setSearchTerm(event.target.value);
@@ -468,6 +474,7 @@ export default function TeacherListPage() {
               total={pagination.total}
               limit={pagination.limit}
               onChange={setPage}
+              onLimitChange={handleLimitChange}
             />
           </>
         )}

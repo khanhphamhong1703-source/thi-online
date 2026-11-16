@@ -71,7 +71,6 @@ async function getTeacher(id) {
         select: {
           id: true,
           name: true,
-          classCode: true,
           schoolYear: true,
           createdAt: true,
           _count: { select: { enrollments: true } },

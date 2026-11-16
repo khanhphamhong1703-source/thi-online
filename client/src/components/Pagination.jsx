@@ -1,6 +1,8 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { cx } from '../utils/format';
 
+const DEFAULT_LIMIT_OPTIONS = [10, 20, 50, 100];
+
 function getPages(current, total) {
   if (total <= 7) return Array.from({ length: total }, (_, index) => index + 1);
   const pages = [1];
@@ -13,17 +15,44 @@ function getPages(current, total) {
   return pages;
 }
 
-export default function Pagination({ page, totalPages, total, limit, onChange }) {
+export default function Pagination({
+  page,
+  totalPages,
+  total,
+  limit,
+  onChange,
+  onLimitChange,
+  limitOptions = DEFAULT_LIMIT_OPTIONS,
+}) {
   if (!total) return null;
   const from = (page - 1) * limit + 1;
   const to = Math.min(page * limit, total);
 
   return (
     <div className="flex shrink-0 flex-col gap-3 border-t border-slate-100 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-      <p className="text-sm text-slate-500">
-        Hiển thị <span className="font-medium text-slate-700">{from}–{to}</span> trong{' '}
-        <span className="font-medium text-slate-700">{total}</span> kết quả
-      </p>
+      <div className="flex flex-wrap items-center gap-3">
+        <p className="text-sm text-slate-500">
+          Hiển thị <span className="font-medium text-slate-700">{from}–{to}</span> trong{' '}
+          <span className="font-medium text-slate-700">{total}</span> kết quả
+        </p>
+        {onLimitChange ? (
+          <label className="flex items-center gap-2 text-sm text-slate-500">
+            <span className="whitespace-nowrap">Số dòng</span>
+            <select
+              value={limit}
+              onChange={(event) => onLimitChange(Number(event.target.value))}
+              className="focus-ring h-8 rounded-lg border border-slate-200 bg-white px-2 text-sm font-medium text-slate-700"
+              aria-label="Số dòng mỗi trang"
+            >
+              {limitOptions.map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+      </div>
       <div className="flex items-center gap-1">
         <button
           type="button"

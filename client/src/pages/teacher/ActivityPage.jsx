@@ -78,6 +78,7 @@ export default function ActivityPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const debouncedSearch = useDebounce(searchTerm, 400);
   const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(20);
   const [data, setData] = useState({ items: [], pagination: null });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -90,7 +91,7 @@ export default function ActivityPage() {
     setLoading(true);
     setError('');
 
-    const params = { page, limit: 20 };
+    const params = { page, limit };
     if (debouncedSearch) params.search = debouncedSearch;
     if (category !== 'all') params.category = category;
     if (from) params.from = new Date(`${from}T00:00:00`).toISOString();
@@ -113,7 +114,12 @@ export default function ActivityPage() {
     return () => {
       active = false;
     };
-  }, [page, debouncedSearch, category, from, to, reloadKey]);
+  }, [page, limit, debouncedSearch, category, from, to, reloadKey]);
+
+  const handleLimitChange = (nextLimit) => {
+    setLimit(nextLimit);
+    setPage(1);
+  };
 
   const groups = useMemo(() => {
     const map = new Map();
@@ -399,6 +405,7 @@ export default function ActivityPage() {
             total={data.pagination.total}
             limit={data.pagination.limit}
             onChange={setPage}
+            onLimitChange={handleLimitChange}
           />
         ) : null}
       </section>

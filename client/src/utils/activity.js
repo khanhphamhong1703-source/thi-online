@@ -25,6 +25,7 @@ export const ACTIVITY_ACTIONS = {
   EXAM_UPDATE: 'Cập nhật đề thi',
   EXAM_REGRADE: 'Chấm lại bài làm',
   EXAM_DELETE: 'Xoá đề thi',
+  EXAM_ATTEMPT_DELETE: 'Xoá bài làm',
   EXAM_EXPORT_RESULTS: 'Xuất bảng điểm',
   PASSWORD_CHANGE: 'Đổi mật khẩu',
   SESSION_DELETE: 'Xoá phiên đăng nhập',
@@ -49,7 +50,6 @@ export function describeActivityData(log) {
     case 'CLASS_ARCHIVE':
       return [
         data.name,
-        data.classCode ? `(${data.classCode})` : '',
         Number.isFinite(data.studentCount) ? `${data.studentCount} học sinh` : '',
       ]
         .filter(Boolean)
@@ -70,7 +70,7 @@ export function describeActivityData(log) {
         .filter(Boolean)
         .join(' · ');
     case 'STUDENT_EXPORT':
-      return [data.className, data.classCode ? `(${data.classCode})` : ''].filter(Boolean).join(' · ');
+      return data.className || '';
     case 'EXAM_CREATE':
     case 'EXAM_UPDATE':
       return [
@@ -82,6 +82,14 @@ export function describeActivityData(log) {
         .join(' · ');
     case 'EXAM_REGRADE':
       return [data.title, `chấm lại ${data.attemptCount ?? 0} bài`].filter(Boolean).join(' · ');
+    case 'EXAM_ATTEMPT_DELETE':
+      return [
+        data.fullName,
+        data.studentCode ? `(${data.studentCode})` : '',
+        Number.isFinite(data.attemptNumber) ? `lượt #${data.attemptNumber}` : '',
+      ]
+        .filter(Boolean)
+        .join(' · ');
     case 'EXAM_DELETE':
       return [
         data.title,
@@ -105,7 +113,6 @@ export function describeActivityData(log) {
 
 export const ACTIVITY_DATA_LABELS = {
   name: 'Tên lớp',
-  classCode: 'Mã lớp',
   schoolYear: 'Năm học',
   studentCount: 'Số học sinh',
   fullName: 'Họ và tên',
@@ -122,6 +129,7 @@ export const ACTIVITY_DATA_LABELS = {
   classNames: 'Lớp được giao',
   questionCount: 'Số câu hỏi',
   attemptCount: 'Số bài làm',
+  attemptNumber: 'Lượt làm',
   device: 'Thiết bị',
   browser: 'Trình duyệt',
   ip: 'IP',

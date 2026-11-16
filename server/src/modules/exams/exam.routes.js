@@ -39,6 +39,11 @@ router.get(
   validate({ params: attemptDetailParamsSchema }),
   examController.getAttemptDetail
 );
+router.delete(
+  '/:id/attempts/:attemptId',
+  validate({ params: attemptDetailParamsSchema }),
+  examController.deleteAttempt
+);
 router.get(
   '/:id/results/export',
   validate({ params: examIdSchema, query: exportResultsQuerySchema }),

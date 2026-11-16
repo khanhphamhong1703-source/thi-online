@@ -33,6 +33,7 @@ export default function ActivityLogPanel() {
   const [searchTerm, setSearchTerm] = useState('');
   const debouncedSearch = useDebounce(searchTerm, 400);
   const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(20);
   const [data, setData] = useState({ items: [], pagination: null });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -72,7 +73,7 @@ export default function ActivityLogPanel() {
     setLoading(true);
     setError('');
 
-    const params = { page, limit: 15 };
+    const params = { page, limit };
     if (debouncedSearch) params.search = debouncedSearch;
     if (teacherId) params.teacherId = teacherId;
     if (category !== 'all') params.category = category;
@@ -97,7 +98,12 @@ export default function ActivityLogPanel() {
     return () => {
       active = false;
     };
-  }, [page, debouncedSearch, teacherId, category, status, from, to, reloadKey]);
+  }, [page, limit, debouncedSearch, teacherId, category, status, from, to, reloadKey]);
+
+  const handleLimitChange = (nextLimit) => {
+    setLimit(nextLimit);
+    setPage(1);
+  };
 
   const resetFilters = () => {
     setTeacherId('');
@@ -366,6 +372,7 @@ export default function ActivityLogPanel() {
           total={data.pagination.total}
           limit={data.pagination.limit}
           onChange={setPage}
+          onLimitChange={handleLimitChange}
         />
       ) : null}
 

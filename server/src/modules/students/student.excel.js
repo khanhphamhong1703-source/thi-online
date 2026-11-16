@@ -329,7 +329,7 @@ async function commitImport(classId, teacherId, buffer) {
   const invalidRows = rows.filter((row) => row.status === 'invalid');
 
   return {
-    classroom: { id: classroom.id, name: classroom.name, classCode: classroom.classCode },
+    classroom: { id: classroom.id, name: classroom.name },
     summary: {
       total: rows.length,
       imported: created + reused,
@@ -401,7 +401,6 @@ async function buildExportBuffer(classId, teacherId) {
   const buffer = await workbook.xlsx.writeBuffer();
   return {
     buffer: Buffer.from(buffer),
-    classCode: classroom.classCode,
     className: classroom.name,
   };
 }

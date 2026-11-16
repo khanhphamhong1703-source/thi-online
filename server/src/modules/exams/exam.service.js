@@ -49,11 +49,7 @@ function sortQuestionsBySection(questions) {
 }
 
 function buildSearchText(title, subject, classrooms) {
-  return [
-    title,
-    subject,
-    ...classrooms.flatMap((classroom) => [classroom.name, classroom.classCode]),
-  ]
+  return [title, subject, ...classrooms.map((classroom) => classroom.name)]
     .join(' ')
     .toLowerCase();
 }
@@ -319,7 +315,135 @@ async function deleteExam(examId, teacherId) {
   };
 }
 
-async function getExamResults(examId, teacherId, { page, limit, search, status, classId }) {
+const RESULT_SORT_FIELDS = {
+  student: (dir) => ({ student: { fullName: dir } }),
+  attemptNumber: (dir) => ({ attemptNumber: dir }),
+  exitCount: (dir) => ({ exitCount: dir }),
+  startedAt: (dir) => ({ startedAt: dir }),
+  submittedAt: (dir) => ({ submittedAt: dir }),
+  status: (dir) => ({ status: dir }),
+  score: (dir) => ({ score: dir }),
+};
+
+const RESULT_STUDENT_SELECT = {
+  id: true,
+  studentCode: true,
+  fullName: true,
+  dateOfBirth: true,
+  email: true,
+};
+
+async function getNotStartedStudentIds(examId, examClassIds, classId) {
+  const targetClassIds = classId ? [classId] : examClassIds;
+  const enrollments = targetClassIds.length
+    ? await prisma.enrollment.findMany({
+        where: { classId: { in: targetClassIds } },
+        select: { studentId: true },
+      })
+    : [];
+  const enrolledIds = [...new Set(enrollments.map((enrollment) => enrollment.studentId))];
+  if (!enrolledIds.length) return [];
+
+  const attemptRows = await prisma.examAttempt.findMany({
+    where: { examId, studentId: { in: enrolledIds } },
+    select: { studentId: true },
+  });
+  const attemptedIds = new Set(attemptRows.map((attempt) => attempt.studentId));
+  return enrolledIds.filter((studentId) => !attemptedIds.has(studentId));
+}
+
+async function getNotStartedStudents(examId, examClassIds, { classId, search, sort, dir, skip, limit }) {
+  const notStartedIds = await getNotStartedStudentIds(examId, examClassIds, classId);
+  if (!notStartedIds.length) return { students: [], total: 0 };
+
+  const where = { id: { in: notStartedIds } };
+  if (search) where.searchText = { contains: normalizeSearchText(search) };
+
+  const [students, total] = await Promise.all([
+    prisma.student.findMany({
+      where,
+      select: RESULT_STUDENT_SELECT,
+      orderBy: [
+        { fullName: sort === 'student' && dir === 'desc' ? 'desc' : 'asc' },
+        { id: 'asc' },
+      ],
+      skip,
+      take: limit,
+    }),
+    prisma.student.count({ where }),
+  ]);
+
+  return { students, total };
+}
+
+async function listNotStartedStudents(examId, examClassIds, { classId, search }) {
+  const notStartedIds = await getNotStartedStudentIds(examId, examClassIds, classId);
+  if (!notStartedIds.length) return [];
+
+  const where = { id: { in: notStartedIds } };
+  if (search) where.searchText = { contains: normalizeSearchText(search) };
+
+  return prisma.student.findMany({
+    where,
+    select: RESULT_STUDENT_SELECT,
+    orderBy: [{ fullName: 'asc' }, { id: 'asc' }],
+  });
+}
+
+const RESULT_STATUS_RANK = {
+  NOT_STARTED: 0,
+  IN_PROGRESS: 1,
+  AUTO_SUBMITTED: 2,
+  SUBMITTED: 3,
+};
+
+function compareResultRows(first, second, sort, dir) {
+  const factor = dir === 'asc' ? 1 : -1;
+  const pick = (row) => {
+    switch (sort) {
+      case 'student':
+        return String(row.student?.fullName || '');
+      case 'attemptNumber':
+        return row.attemptNumber ?? 0;
+      case 'exitCount':
+        return row.exitCount ?? 0;
+      case 'submittedAt':
+        return row.submittedAt ? new Date(row.submittedAt).getTime() : null;
+      case 'status':
+        return RESULT_STATUS_RANK[row.status] ?? 99;
+      case 'score':
+        return row.score ?? null;
+      case 'startedAt':
+      default:
+        return row.startedAt ? new Date(row.startedAt).getTime() : null;
+    }
+  };
+
+  const firstValue = pick(first);
+  const secondValue = pick(second);
+  let result = 0;
+  if (firstValue === null && secondValue === null) {
+    result = 0;
+  } else if (firstValue === null) {
+    result = 1;
+  } else if (secondValue === null) {
+    result = -1;
+  } else if (typeof firstValue === 'string') {
+    result = factor * firstValue.localeCompare(secondValue, 'vi');
+  } else {
+    result = factor * (firstValue - secondValue);
+  }
+  if (result !== 0) return result;
+  return String(first.id || first.studentId).localeCompare(
+    String(second.id || second.studentId)
+  );
+}
+
+async function getExamResults(
+  examId,
+  teacherId,
+  { page, limit, search, status, classId, sort = 'startedAt', dir = 'desc' }
+) {
   const exam = await assertExamOwner(examId, teacherId);
   await finalizeExpiredAttempts({ examId });
   const examClassIds = getExamClassIds(exam);
@@ -329,34 +453,90 @@ async function getExamResults(examId, teacherId, { page, limit, search, status, 
   const classes = await getClassesByIds(examClassIds);
   const classStudentIds = classId ? await getClassStudentIds(classId) : null;
   const { page: safePage, limit: safeLimit, skip } = getPagination(page, limit);
-  const where = { examId };
+  let attempts;
+  let total;
 
-  if (classStudentIds) where.studentId = { in: classStudentIds };
-  if (status && status !== 'all') where.status = status;
-  if (search) {
-    where.student = { is: { searchText: { contains: normalizeSearchText(search) } } };
-  }
-
-  const [attempts, total] = await Promise.all([
-    prisma.examAttempt.findMany({
-      where,
-      include: {
-        student: {
-          select: {
-            id: true,
-            studentCode: true,
-            fullName: true,
-            dateOfBirth: true,
-            email: true,
-          },
-        },
-      },
-      orderBy: { startedAt: 'desc' },
+  if (status === 'NOT_STARTED') {
+    const notStarted = await getNotStartedStudents(examId, examClassIds, {
+      classId,
+      search,
+      sort,
+      dir,
       skip,
-      take: safeLimit,
-    }),
-    prisma.examAttempt.count({ where }),
-  ]);
+      limit: safeLimit,
+    });
+    total = notStarted.total;
+    attempts = notStarted.students.map((student) => ({
+      id: null,
+      examId,
+      studentId: student.id,
+      student,
+      status: 'NOT_STARTED',
+      attemptNumber: 0,
+      exitCount: 0,
+      startedAt: null,
+      submittedAt: null,
+      score: null,
+      maxScore: null,
+      percent: null,
+    }));
+  } else {
+    const where = { examId };
+    const statusFilter = status && status !== 'all' ? status : null;
+
+    if (classStudentIds) where.studentId = { in: classStudentIds };
+    if (statusFilter) where.status = statusFilter;
+    if (search) {
+      where.student = { is: { searchText: { contains: normalizeSearchText(search) } } };
+    }
+
+    if (statusFilter) {
+      [attempts, total] = await Promise.all([
+        prisma.examAttempt.findMany({
+          where,
+          include: {
+            student: { select: RESULT_STUDENT_SELECT },
+          },
+          orderBy: [
+            (RESULT_SORT_FIELDS[sort] || RESULT_SORT_FIELDS.startedAt)(dir === 'asc' ? 'asc' : 'desc'),
+            { id: 'asc' },
+          ],
+          skip,
+          take: safeLimit,
+        }),
+        prisma.examAttempt.count({ where }),
+      ]);
+    } else {
+      // "Tất cả" phải gồm cả học sinh chưa thi, không chỉ các lượt đã có bài.
+      const [rows, notStartedStudents] = await Promise.all([
+        prisma.examAttempt.findMany({
+          where,
+          include: { student: { select: RESULT_STUDENT_SELECT } },
+        }),
+        listNotStartedStudents(examId, examClassIds, { classId, search }),
+      ]);
+      const merged = [
+        ...rows,
+        ...notStartedStudents.map((student) => ({
+          id: null,
+          examId,
+          studentId: student.id,
+          student,
+          status: 'NOT_STARTED',
+          attemptNumber: 0,
+          exitCount: 0,
+          startedAt: null,
+          submittedAt: null,
+          score: null,
+          maxScore: null,
+          percent: null,
+        })),
+      ];
+      merged.sort((first, second) => compareResultRows(first, second, sort, dir));
+      total = merged.length;
+      attempts = merged.slice(skip, skip + safeLimit);
+    }
+  }
 
   const gradedAttempts = await prisma.examAttempt.findMany({
     where: {
@@ -626,6 +806,32 @@ async function getAttemptDetail(examId, attemptId, teacherId) {
   };
 }
 
+async function deleteAttempt(examId, attemptId, teacherId) {
+  const exam = await assertExamOwner(examId, teacherId);
+  const attempt = await prisma.examAttempt.findFirst({
+    where: { id: attemptId, examId },
+    select: {
+      id: true,
+      attemptNumber: true,
+      status: true,
+      student: { select: { id: true, studentCode: true, fullName: true } },
+    },
+  });
+  if (!attempt) {
+    throw new ApiError(404, 'Không tìm thấy lượt làm bài');
+  }
+
+  await prisma.examAttempt.delete({ where: { id: attempt.id } });
+
+  return {
+    id: attempt.id,
+    attemptNumber: attempt.attemptNumber,
+    status: attempt.status,
+    student: attempt.student,
+    title: exam.title,
+  };
+}
+
 async function regradeExamAttempts(examId, teacherId) {
   const exam = await assertExamOwner(examId, teacherId);
   const regraded = await regradeAttemptsData(examId);
@@ -642,6 +848,7 @@ module.exports = {
   getExamResults,
   regradeExamAttempts,
   getAttemptDetail,
+  deleteAttempt,
   decorateExam,
   examInclude,
   classSelect,

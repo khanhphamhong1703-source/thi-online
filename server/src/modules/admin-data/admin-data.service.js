@@ -87,7 +87,6 @@ async function listClasses({ page, limit, search, status, teacherId }) {
       select: {
         id: true,
         name: true,
-        classCode: true,
         schoolYear: true,
         isArchived: true,
         createdAt: true,
@@ -129,7 +128,6 @@ async function listStudents({ page, limit, search }) {
               select: {
                 id: true,
                 name: true,
-                classCode: true,
                 isArchived: true,
                 teacher: { select: { id: true, fullName: true } },
               },
@@ -165,7 +163,7 @@ async function listExams({ page, limit, search }) {
         createdAt: true,
         teacher: { select: { id: true, username: true, fullName: true } },
         class: {
-          select: { id: true, name: true, classCode: true, isArchived: true },
+          select: { id: true, name: true, isArchived: true },
         },
         _count: { select: { attempts: true, questions: true } },
       },
@@ -315,7 +313,7 @@ async function deleteTeacher(id) {
 async function deleteClass(id) {
   const classroom = await prisma.class.findUnique({
     where: { id },
-    select: { id: true, name: true, classCode: true },
+    select: { id: true, name: true },
   });
   if (!classroom) throw new ApiError(404, 'Không tìm thấy lớp học');
 
@@ -466,7 +464,7 @@ async function getDeleteImpact(type, id) {
   if (type === 'class') {
     const classroom = await prisma.class.findUnique({
       where: { id },
-      select: { id: true, name: true, classCode: true },
+      select: { id: true, name: true },
     });
     if (!classroom) throw new ApiError(404, 'Không tìm thấy lớp học');
 
@@ -502,7 +500,6 @@ async function getDeleteImpact(type, id) {
       type,
       id,
       name: classroom.name,
-      code: classroom.classCode,
       blocked: false,
       blockedReason: null,
       counts: {

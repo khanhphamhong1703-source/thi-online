@@ -112,7 +112,7 @@ const commitImport = asyncHandler(async (req, res) => {
 });
 
 const exportStudents = asyncHandler(async (req, res) => {
-  const { buffer, classCode, className } = await studentExcel.buildExportBuffer(
+  const { buffer, className } = await studentExcel.buildExportBuffer(
     req.params.classId,
     req.user.id
   );
@@ -124,10 +124,10 @@ const exportStudents = asyncHandler(async (req, res) => {
     targetType: 'CLASS',
     targetId: req.params.classId,
     targetLabel: className,
-    data: { className, classCode },
+    data: { className },
   });
 
-  const safeCode = String(classCode).replace(/[^A-Za-z0-9._-]/g, '_');
+  const safeName = String(className).replace(/[^A-Za-z0-9._-]/g, '_');
 
   res.setHeader(
     'Content-Type',
@@ -135,7 +135,7 @@ const exportStudents = asyncHandler(async (req, res) => {
   );
   res.setHeader(
     'Content-Disposition',
-    `attachment; filename="danh-sach-hoc-sinh-${safeCode}.xlsx"`
+    `attachment; filename="danh-sach-hoc-sinh-${safeName}.xlsx"`
   );
   res.send(buffer);
 });

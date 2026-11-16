@@ -189,7 +189,7 @@ export default function TeacherDetailPage() {
                       <div>
                         <p className="text-sm font-semibold text-slate-800">{classroom.name}</p>
                         <p className="text-xs text-slate-500">
-                          {classroom.classCode} · {classroom.schoolYear}
+                          {classroom.schoolYear || 'Chưa cập nhật năm học'}
                         </p>
                       </div>
                     </div>

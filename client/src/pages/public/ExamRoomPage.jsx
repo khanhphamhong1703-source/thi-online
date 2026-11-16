@@ -37,6 +37,7 @@ import { SECTION_TITLES } from '../../utils/exam';
 import Badge from '../../components/Badge';
 import Button from '../../components/Button';
 import ConfirmDialog from '../../components/ConfirmDialog';
+import MathText from '../../components/MathText';
 
 function formatRemaining(milliseconds) {
   const totalSeconds = Math.max(0, Math.floor(milliseconds / 1000));
@@ -110,7 +111,7 @@ function QuestionPrompt({
       </div>
 
       <h2 className="mt-5 text-lg font-semibold leading-8 text-slate-900 sm:text-xl">
-        {question.content}
+        <MathText value={question.content} />
       </h2>
 
       {isChoice ? (
@@ -139,7 +140,9 @@ function QuestionPrompt({
                 >
                   {String.fromCharCode(65 + optionPosition)}
                 </span>
-                <span className="pt-1 text-sm leading-6 text-slate-700">{option.text}</span>
+                <span className="pt-1 text-sm leading-6 text-slate-700">
+                  <MathText value={option.text} />
+                </span>
               </button>
             );
           })}
@@ -160,7 +163,7 @@ function QuestionPrompt({
                     {statement.index + 1}
                   </span>
                   <p className="flex-1 pt-0.5 text-sm leading-6 text-slate-700">
-                    {statement.content}
+                    <MathText value={statement.content} />
                   </p>
                 </div>
                 <div className="mt-2.5 flex gap-2 pl-10">
@@ -316,6 +319,7 @@ export default function ExamRoomPage() {
   const flushRef = useRef(false);
   const autoSubmitFailedRef = useRef(false);
   const authFailedRef = useRef(false);
+  const attemptGoneRef = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -530,6 +534,10 @@ export default function ExamRoomPage() {
       removeAttemptDraft(attemptId);
     } catch (error) {
       const message = getErrorMessage(error, 'Không thể nộp bài');
+      if (error.response?.status === 404) {
+        attemptGoneRef.current = true;
+        inProgressRef.current = false;
+      }
       autoSubmitFailedRef.current = true;
       setActionError(message);
     } finally {
@@ -604,6 +612,14 @@ export default function ExamRoomPage() {
         }
       } catch (error) {
         setSaveState('error');
+        if (error.response?.status === 404) {
+          attemptGoneRef.current = true;
+          inProgressRef.current = false;
+          setActionError(
+            'Bài làm đã bị giáo viên xóa. Vui lòng tải lại trang và bắt đầu lại bằng mã ca thi, mã học sinh.'
+          );
+          return;
+        }
         if (error.response?.status === 401) {
           authFailedRef.current = true;
           setActionError('Phiên làm bài đã hết hạn. Vui lòng liên hệ giáo viên.');
@@ -615,7 +631,8 @@ export default function ExamRoomPage() {
   }, [answers, attemptId, isInProgress, questions, saveRetry, token]);
 
   useEffect(() => {
-    if (!isInProgress || saveState !== 'error' || authFailedRef.current) return undefined;
+    if (!isInProgress || saveState !== 'error' || authFailedRef.current || attemptGoneRef.current)
+      return undefined;
     const delay = Math.min(15000, 2000 * 2 ** retryCountRef.current);
     retryCountRef.current += 1;
     const timer = setTimeout(() => setSaveRetry((value) => value + 1), delay);

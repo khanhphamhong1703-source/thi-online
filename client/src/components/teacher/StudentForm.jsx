@@ -188,14 +188,14 @@ export default function StudentForm({ mode, classId, studentId }) {
           <Info className="h-4 w-4 shrink-0" />
           {isEdit ? (
             <>
-              Đang chỉnh sửa hồ sơ học sinh trong ngữ cảnh lớp <strong>{classroom.name}</strong> (
-              {classroom.classCode}), năm học {classroom.schoolYear}. Thay đổi sẽ đồng bộ trên toàn hệ
-              thống.
+              Đang chỉnh sửa hồ sơ học sinh trong ngữ cảnh lớp <strong>{classroom.name}</strong>
+              {classroom.schoolYear ? `, năm học ${classroom.schoolYear}` : ''}. Thay đổi sẽ đồng bộ
+              trên toàn hệ thống.
             </>
           ) : (
             <>
-              Đang thêm vào lớp <strong>{classroom.name}</strong> ({classroom.classCode}), năm học{' '}
-              {classroom.schoolYear}.
+              Đang thêm vào lớp <strong>{classroom.name}</strong>
+              {classroom.schoolYear ? `, năm học ${classroom.schoolYear}` : ''}.
             </>
           )}
         </div>

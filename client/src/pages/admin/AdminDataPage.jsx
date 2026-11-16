@@ -39,7 +39,7 @@ const SECTIONS = {
     title: 'Lớp học',
     emptyTitle: 'Chưa có lớp học nào',
     emptyDescription: 'Lớp học do giáo viên tạo sẽ xuất hiện ở đây.',
-    placeholder: 'Tìm theo tên lớp, mã lớp...',
+    placeholder: 'Tìm theo tên lớp...',
     fetcher: adminDataApi.listClasses,
     supportsTeacherFilter: true,
     statusOptions: STATUS_OPTIONS.classes,
@@ -104,6 +104,7 @@ export default function AdminDataPage() {
   const teacherFilterName = teacherFilterId ? searchParams.get('teacherName') || '' : '';
 
   const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(20);
   const [status, setStatus] = useState('all');
   const [searchTerm, setSearchTerm] = useState('');
   const debouncedSearch = useDebounce(searchTerm, 400);
@@ -133,7 +134,7 @@ export default function AdminDataPage() {
     config
       .fetcher({
         page,
-        limit: 10,
+        limit,
         search: debouncedSearch || undefined,
         status: statusValue === 'all' ? undefined : statusValue,
         teacherId: teacherFilterId || undefined,
@@ -152,9 +153,23 @@ export default function AdminDataPage() {
     return () => {
       active = false;
     };
-  }, [activeSection, config, page, statusValue, debouncedSearch, teacherFilterId, reloadKey]);
+  }, [
+    activeSection,
+    config,
+    page,
+    limit,
+    statusValue,
+    debouncedSearch,
+    teacherFilterId,
+    reloadKey,
+  ]);
 
   const refresh = () => setReloadKey((value) => value + 1);
+
+  const handleLimitChange = (nextLimit) => {
+    setLimit(nextLimit);
+    setPage(1);
+  };
 
   const runAction = async (key, action, successMessage) => {
     setActionKey(key);
@@ -232,7 +247,6 @@ export default function AdminDataPage() {
         <tr key={classroom.id} className="table-row">
           <td className="px-4 py-3">
             <p className="font-semibold text-slate-900">{classroom.name}</p>
-            <p className="text-xs text-slate-500">{classroom.classCode}</p>
           </td>
           <td className="px-4 py-3">{renderTeacherLink(classroom.teacher)}</td>
           <td className="px-4 py-3 text-slate-600">{classroom._count?.enrollments ?? 0}</td>
@@ -287,7 +301,6 @@ export default function AdminDataPage() {
           <td className="px-4 py-3">{renderTeacherLink(exam.teacher)}</td>
           <td className="px-4 py-3">
             <p className="text-sm text-slate-700">{exam.class?.name}</p>
-            <p className="text-xs text-slate-500">{exam.class?.classCode}</p>
           </td>
           <td className="px-4 py-3">
             <Badge variant={statusMeta.variant}>{statusMeta.label}</Badge>
@@ -306,7 +319,6 @@ export default function AdminDataPage() {
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="truncate font-semibold text-slate-900">{classroom.name}</p>
-              <p className="text-xs text-slate-500">{classroom.classCode}</p>
             </div>
             <Badge variant={classroom.isArchived ? 'warning' : 'active'}>
               {classroom.isArchived ? 'Đã lưu trữ' : 'Đang hoạt động'}
@@ -533,6 +545,7 @@ export default function AdminDataPage() {
             total={data.pagination.total}
             limit={data.pagination.limit}
             onChange={setPage}
+            onLimitChange={handleLimitChange}
           />
         ) : null}
       </section>

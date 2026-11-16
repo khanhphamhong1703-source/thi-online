@@ -1,11 +1,22 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { BarChart3, Download, Eye, RefreshCcw, RotateCcw, Users } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  BarChart3,
+  ChevronsUpDown,
+  Download,
+  Eye,
+  RefreshCcw,
+  RotateCcw,
+  Trash2,
+  Users,
+} from 'lucide-react';
 import { examApi } from '../../api/exams';
 import { downloadBlob, getErrorMessage } from '../../api/client';
 import { useToast } from '../../contexts/ToastContext';
 import { useDebounce } from '../../hooks/useDebounce';
-import { formatDateTime } from '../../utils/format';
+import { cx } from '../../utils/format';
 import { getAttemptDisplayStatus } from '../../utils/exam';
 import PageHeader from '../../components/PageHeader';
 import SearchInput from '../../components/SearchInput';
@@ -18,6 +29,42 @@ import LoadingState from '../../components/LoadingState';
 import ExamAttemptDetailModal from '../../components/ExamAttemptDetailModal';
 import ConfirmDialog from '../../components/ConfirmDialog';
 
+const SORT_COLUMNS = [
+  { key: 'student', label: 'Học sinh' },
+  { key: 'attemptNumber', label: 'Lượt' },
+  { key: 'exitCount', label: 'Thoát' },
+  { key: 'status', label: 'Trạng thái' },
+  { key: 'score', label: 'Điểm' },
+];
+
+function SortHeader({ column, sort, onSort }) {
+  const active = sort.key === column.key;
+  const Icon = active ? (sort.dir === 'asc' ? ArrowUp : ArrowDown) : ChevronsUpDown;
+
+  return (
+    <th
+      className="px-4 py-3.5 font-semibold"
+      aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+    >
+      <button
+        type="button"
+        onClick={() => onSort(column.key)}
+        className={cx(
+          'focus-ring inline-flex items-center gap-1.5 transition hover:text-slate-900',
+          active ? 'text-slate-900' : 'text-slate-600'
+        )}
+      >
+        {column.label}
+        <Icon
+          className={
+            active ? 'h-3.5 w-3.5 text-brand-600' : 'h-3.5 w-3.5 text-slate-400'
+          }
+        />
+      </button>
+    </th>
+  );
+}
+
 export default function ExamResultsPage() {
   const { id } = useParams();
   const toast = useToast();
@@ -26,11 +73,15 @@ export default function ExamResultsPage() {
   const [classId, setClassId] = useState('all');
   const [status, setStatus] = useState('all');
   const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(20);
+  const [sort, setSort] = useState({ key: 'startedAt', dir: 'desc' });
   const [data, setData] = useState({ items: [], pagination: null, exam: null, stats: null });
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [regrading, setRegrading] = useState(false);
   const [confirmRegrade, setConfirmRegrade] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [detailAttemptId, setDetailAttemptId] = useState(null);
   const [detailData, setDetailData] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -45,7 +96,9 @@ export default function ExamResultsPage() {
     examApi
       .results(id, {
         page,
-        limit: 10,
+        limit,
+        sort: sort.key,
+        dir: sort.dir,
         search: debouncedSearch,
         status,
         classId: classId === 'all' ? undefined : classId,
@@ -71,10 +124,35 @@ export default function ExamResultsPage() {
     return () => {
       active = false;
     };
-  }, [id, page, debouncedSearch, status, classId, reloadKey, toast]);
+  }, [id, page, limit, sort, debouncedSearch, status, classId, reloadKey, toast]);
+
+  const handleLimitChange = (nextLimit) => {
+    setLimit(nextLimit);
+    setPage(1);
+  };
+
+  const handleStatusChange = (nextStatus) => {
+    setStatus(nextStatus);
+    setSort(
+      nextStatus === 'NOT_STARTED'
+        ? { key: 'student', dir: 'asc' }
+        : { key: 'startedAt', dir: 'desc' }
+    );
+    setPage(1);
+  };
+
+  const handleSort = (key) => {
+    setSort((current) =>
+      current.key === key
+        ? { key, dir: current.dir === 'asc' ? 'desc' : 'asc' }
+        : { key, dir: key === 'student' ? 'asc' : 'desc' }
+    );
+    setPage(1);
+  };
 
   const pagination = data.pagination;
   const showInitialLoading = loading && data.items.length === 0;
+  const isNotStarted = status === 'NOT_STARTED';
   const classOptions = data.exam?.classes?.length
     ? data.exam.classes
     : data.exam?.class
@@ -83,6 +161,7 @@ export default function ExamResultsPage() {
   const selectedClass =
     classId === 'all' ? null : classOptions.find((classroom) => classroom.id === classId) || null;
   const hasFilters = Boolean(debouncedSearch) || status !== 'all' || classId !== 'all';
+  const hasViewFilters = Boolean(debouncedSearch) || classId !== 'all';
   const stats = data.stats;
   const distributionMax = stats
     ? Math.max(1, ...stats.distribution.map((item) => item.count))
@@ -104,7 +183,7 @@ export default function ExamResultsPage() {
         .replace(/^-+|-+$/g, '')
         .slice(0, 80);
       const safeClass = selectedClass
-        ? `-${String(selectedClass.classCode || selectedClass.name)
+        ? `-${String(selectedClass.name)
             .replace(/Đ/g, 'D')
             .replace(/đ/g, 'd')
             .normalize('NFD')
@@ -164,6 +243,26 @@ export default function ExamResultsPage() {
     setDetailError('');
   };
 
+  const handleDeleteAttempt = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await examApi.deleteAttempt(id, deleteTarget.id);
+      toast.success(`Đã xóa bài làm của ${deleteTarget.student.fullName}`);
+      if (detailAttemptId === deleteTarget.id) closeAttemptDetail();
+      setDeleteTarget(null);
+      if (data.items.length === 1 && page > 1) {
+        setPage(page - 1);
+      } else {
+        setReloadKey((value) => value + 1);
+      }
+    } catch (apiError) {
+      toast.error(getErrorMessage(apiError, 'Không thể xóa bài làm'));
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <PageHeader
@@ -173,160 +272,165 @@ export default function ExamResultsPage() {
         fill
       />
 
-      {stats ? (
-        <div className="mb-5 grid shrink-0 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
-          <div className="surface p-5">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 className="text-sm font-semibold text-slate-900">Thống kê điểm</h2>
-                <p className="mt-1 text-xs text-slate-500">
-                  {selectedClass ? selectedClass.name : 'Tất cả lớp'} · các lượt đã nộp
-                </p>
-              </div>
-              <Badge variant="info">{stats.total} bài</Badge>
-            </div>
+      {stats && stats.total === 0 ? (
+        <section className="surface mb-4 flex shrink-0 items-center gap-2 px-4 py-3 text-sm text-slate-500 sm:px-5">
+          <BarChart3 className="h-4 w-4 shrink-0 text-slate-400" />
+          Chưa có bài nộp nào được chấm. Thống kê điểm sẽ hiển thị khi học sinh nộp bài.
+        </section>
+      ) : null}
 
-            {stats.total > 0 ? (
-              <div className="mt-4 grid grid-cols-2 gap-3">
-                <div className="rounded-xl bg-slate-50 p-3">
-                  <p className="text-[11px] font-medium text-slate-500">Điểm trung bình</p>
-                  <p className="mt-1 text-xl font-bold text-slate-900">
+      {stats && stats.total > 0 ? (
+        <section className="surface mb-4 flex shrink-0 flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+            <div className="min-w-[84px]">
+              <p className="text-[11px] font-medium text-slate-500">Số bài đã nộp</p>
+              <p className="text-lg font-bold leading-6 text-slate-900">{stats.total}</p>
+            </div>
+            <div className="min-w-[84px]">
+              <p className="text-[11px] font-medium text-slate-500">Điểm trung bình</p>
+              <p className="text-lg font-bold leading-6 text-slate-900">
+                {stats.averageScore === null ? (
+                  '—'
+                ) : (
+                  <>
                     {stats.averageScore}
                     <span className="ml-1 text-xs font-medium text-slate-500">
                       / {stats.maxScore}
                     </span>
-                  </p>
-                </div>
-                <div className="rounded-xl bg-slate-50 p-3">
-                  <p className="text-[11px] font-medium text-slate-500">Tỷ lệ trung bình</p>
-                  <p className="mt-1 text-xl font-bold text-slate-900">
-                    {stats.averagePercent}%
-                  </p>
-                </div>
-                <div className="rounded-xl bg-slate-50 p-3">
-                  <p className="text-[11px] font-medium text-slate-500">Điểm cao nhất</p>
-                  <p className="mt-1 text-xl font-bold text-emerald-700">
+                  </>
+                )}
+              </p>
+            </div>
+            <div className="min-w-[84px]">
+              <p className="text-[11px] font-medium text-slate-500">Tỷ lệ trung bình</p>
+              <p className="text-lg font-bold leading-6 text-slate-900">
+                {stats.averagePercent === null ? '—' : `${stats.averagePercent}%`}
+              </p>
+            </div>
+            <div className="min-w-[84px]">
+              <p className="text-[11px] font-medium text-slate-500">Điểm cao nhất</p>
+              <p className="text-lg font-bold leading-6 text-emerald-700">
+                {stats.highestScore === null ? (
+                  '—'
+                ) : (
+                  <>
                     {stats.highestScore}
                     <span className="ml-1 text-xs font-medium text-slate-500">
                       ({Math.round(stats.highestPercent)}%)
                     </span>
-                  </p>
-                </div>
-                <div className="rounded-xl bg-slate-50 p-3">
-                  <p className="text-[11px] font-medium text-slate-500">Điểm thấp nhất</p>
-                  <p className="mt-1 text-xl font-bold text-rose-700">
+                  </>
+                )}
+              </p>
+            </div>
+            <div className="min-w-[84px]">
+              <p className="text-[11px] font-medium text-slate-500">Điểm thấp nhất</p>
+              <p className="text-lg font-bold leading-6 text-rose-700">
+                {stats.lowestScore === null ? (
+                  '—'
+                ) : (
+                  <>
                     {stats.lowestScore}
                     <span className="ml-1 text-xs font-medium text-slate-500">
                       ({Math.round(stats.lowestPercent)}%)
                     </span>
-                  </p>
-                </div>
-              </div>
-            ) : (
-              <div className="mt-4 rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-8 text-center text-sm text-slate-500">
-                Chưa có bài nộp nào để thống kê.
-              </div>
-            )}
-          </div>
-
-          <div className="surface p-5">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 className="text-sm font-semibold text-slate-900">Phân bố điểm</h2>
-                <p className="mt-1 text-xs text-slate-500">Theo phần trăm điểm tối đa</p>
-              </div>
-              <BarChart3 className="h-5 w-5 text-brand-600" />
+                  </>
+                )}
+              </p>
             </div>
-
-            {stats.total > 0 ? (
-              <div className="mt-6 flex h-40 items-end gap-2 sm:gap-3">
-                {stats.distribution.map((item) => {
-                  const height = (item.count / distributionMax) * 100;
-                  return (
-                    <div
-                      key={item.label}
-                      className="flex h-full flex-1 flex-col items-center justify-end gap-1.5"
-                    >
-                      <span className="text-xs font-semibold text-slate-700">{item.count}</span>
-                      <div
-                        className="flex w-full flex-1 items-end rounded-t-lg bg-slate-100"
-                        title={`${item.label}: ${item.count} bài`}
-                      >
-                        <div
-                          className="w-full rounded-t-lg bg-brand-500 transition-all"
-                          style={{ height: item.count ? `${Math.max(6, height)}%` : '0%' }}
-                        />
-                      </div>
-                      <span className="text-[10px] font-medium text-slate-500">{item.label}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="mt-4 flex h-40 items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50 text-sm text-slate-500">
-                Chưa có dữ liệu biểu đồ.
-              </div>
-            )}
           </div>
-        </div>
+
+          {stats.total > 0 ? (
+            <div className="hidden items-end gap-1.5 sm:flex" aria-hidden="true">
+              {stats.distribution.map((item) => {
+                const height = (item.count / distributionMax) * 100;
+                return (
+                  <div
+                    key={item.label}
+                    className="flex w-12 flex-col items-center gap-1"
+                    title={`${item.label}: ${item.count} bài`}
+                  >
+                    <span className="text-[10px] font-semibold leading-3 text-slate-600">
+                      {item.count}
+                    </span>
+                    <div className="flex h-8 w-full items-end rounded bg-slate-100">
+                      <div
+                        className="w-full rounded bg-brand-500 transition-all"
+                        style={{ height: item.count ? `${Math.max(8, height)}%` : '0%' }}
+                      />
+                    </div>
+                    <span className="whitespace-nowrap text-[10px] leading-3 text-slate-400">
+                      {item.label}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
+        </section>
       ) : null}
 
-      <div className="surface flex min-h-0 flex-1 flex-col overflow-hidden">
-        <div className="flex shrink-0 flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+      <div className="surface flex min-h-[440px] flex-1 flex-col overflow-hidden sm:min-h-[580px]">
+        <div className="flex shrink-0 flex-col gap-3 border-b border-slate-100 p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
           <SearchInput
             value={searchTerm}
             onChange={(event) => {
               setSearchTerm(event.target.value);
               setPage(1);
             }}
-            placeholder="Tìm theo mã hoặc họ tên học sinh..."
-            className="w-full sm:max-w-sm"
+            placeholder="Mã hoặc tên học sinh..."
+            className="w-full min-w-0 lg:max-w-[17rem]"
           />
-          <div className="flex flex-wrap items-center gap-3">
-            {classOptions.length ? (
+          <div className="flex flex-wrap items-center gap-2 lg:justify-end">
+            <div className="flex flex-wrap items-center gap-2">
+              {classOptions.length ? (
+                <div className="flex items-center gap-2">
+                  <label
+                    htmlFor="attempt-class"
+                    className="whitespace-nowrap text-sm text-slate-500"
+                  >
+                    Lớp
+                  </label>
+                  <Select
+                    id="attempt-class"
+                    value={classId}
+                    onChange={(event) => {
+                      setClassId(event.target.value);
+                      setPage(1);
+                    }}
+                    className="w-32"
+                  >
+                    <option value="all">Tất cả lớp</option>
+                    {classOptions.map((classroom) => (
+                      <option key={classroom.id} value={classroom.id}>
+                        {classroom.name}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              ) : null}
               <div className="flex items-center gap-2">
-                <label htmlFor="attempt-class" className="whitespace-nowrap text-sm text-slate-500">
-                  Lớp
+                <label
+                  htmlFor="attempt-status"
+                  className="whitespace-nowrap text-sm text-slate-500"
+                >
+                  Trạng thái
                 </label>
                 <Select
-                  id="attempt-class"
-                  value={classId}
-                  onChange={(event) => {
-                    setClassId(event.target.value);
-                    setPage(1);
-                  }}
+                  id="attempt-status"
+                  value={status}
+                  onChange={(event) => handleStatusChange(event.target.value)}
                   className="w-44"
                 >
-                  <option value="all">Tất cả lớp</option>
-                  {classOptions.map((classroom) => (
-                    <option key={classroom.id} value={classroom.id}>
-                      {classroom.name}
-                    </option>
-                  ))}
+                  <option value="all">Tất cả trạng thái</option>
+                  <option value="SUBMITTED">Đã nộp</option>
+                  <option value="AUTO_SUBMITTED">Tự nộp</option>
+                  <option value="IN_PROGRESS">Đang làm</option>
+                  <option value="NOT_STARTED">Chưa thi</option>
                 </Select>
               </div>
-            ) : null}
-            <div className="flex items-center gap-2">
-              <label htmlFor="attempt-status" className="whitespace-nowrap text-sm text-slate-500">
-                Trạng thái
-              </label>
-              <Select
-                id="attempt-status"
-                value={status}
-                onChange={(event) => {
-                  setStatus(event.target.value);
-                  setPage(1);
-                }}
-                className="w-40"
-              >
-                <option value="all">Tất cả</option>
-                <option value="SUBMITTED">Đã nộp</option>
-                <option value="AUTO_SUBMITTED">Tự nộp</option>
-                <option value="IN_PROGRESS">Đang làm</option>
-              </Select>
             </div>
             {data.exam ? (
-              <>
+              <div className="flex items-center gap-2">
                 <Button
                   variant="secondary"
                   icon={RotateCcw}
@@ -344,7 +448,7 @@ export default function ExamResultsPage() {
                 >
                   Xuất Excel
                 </Button>
-              </>
+              </div>
             ) : null}
           </div>
         </div>
@@ -378,14 +482,34 @@ export default function ExamResultsPage() {
         ) : data.items.length === 0 ? (
           <EmptyState
             icon={Users}
-            title={hasFilters ? 'Không có kết quả phù hợp' : 'Chưa có học sinh làm bài'}
+            title={
+              isNotStarted
+                ? !classOptions.length
+                  ? 'Đề thi chưa gán lớp'
+                  : hasViewFilters
+                    ? 'Không có học sinh chưa thi phù hợp'
+                    : 'Tất cả học sinh đã làm bài'
+                : hasFilters
+                  ? 'Không có kết quả phù hợp'
+                  : 'Chưa có học sinh làm bài'
+            }
             description={
-              hasFilters
-                ? 'Hãy thử lớp, từ khóa hoặc trạng thái khác.'
-                : 'Kết quả sẽ xuất hiện khi học sinh bắt đầu làm bài.'
+              isNotStarted
+                ? !classOptions.length
+                  ? 'Gán lớp cho đề thi để theo dõi học sinh chưa làm bài.'
+                  : hasViewFilters
+                    ? 'Hãy thử lớp hoặc từ khóa khác.'
+                    : 'Toàn bộ học sinh thuộc lớp của đề đã bắt đầu làm bài.'
+                : hasFilters
+                  ? 'Hãy thử lớp, từ khóa hoặc trạng thái khác.'
+                  : 'Kết quả sẽ xuất hiện khi học sinh bắt đầu làm bài.'
             }
             action={
-              hasFilters ? (
+              isNotStarted && classOptions.length && !hasViewFilters ? (
+                <Button variant="secondary" onClick={() => handleStatusChange('all')}>
+                  Xem tất cả bài làm
+                </Button>
+              ) : hasFilters ? (
                 <Button
                   variant="secondary"
                   onClick={() => {
@@ -403,25 +527,42 @@ export default function ExamResultsPage() {
         ) : (
           <>
             <div className="min-h-0 flex-1 overflow-auto">
-              <table className="w-full min-w-[960px] text-sm">
+              <table className={cx('w-full text-sm', isNotStarted ? 'min-w-[420px]' : 'min-w-[760px]')}>
                 <thead className="sticky top-0 z-10">
                   <tr className="table-header">
                     <th className="w-14 px-5 py-3.5 font-semibold">STT</th>
-                    <th className="px-4 py-3.5 font-semibold">Học sinh</th>
-                    <th className="px-4 py-3.5 font-semibold">Lượt</th>
-                    <th className="px-4 py-3.5 font-semibold">Thoát</th>
-                    <th className="px-4 py-3.5 font-semibold">Bắt đầu</th>
-                    <th className="px-4 py-3.5 font-semibold">Nộp bài</th>
-                    <th className="px-4 py-3.5 font-semibold">Trạng thái</th>
-                    <th className="px-4 py-3.5 font-semibold">Điểm</th>
-                    <th className="w-16 px-4 py-3.5 text-right font-semibold">Chi tiết</th>
+                    {isNotStarted ? (
+                      <SortHeader
+                        column={SORT_COLUMNS[0]}
+                        sort={sort}
+                        onSort={handleSort}
+                      />
+                    ) : (
+                      <>
+                        {SORT_COLUMNS.map((column) => (
+                          <SortHeader
+                            key={column.key}
+                            column={column}
+                            sort={sort}
+                            onSort={handleSort}
+                          />
+                        ))}
+                        <th className="sticky right-0 z-20 w-24 whitespace-nowrap bg-inherit px-4 py-3.5 text-right font-semibold shadow-[-6px_0_12px_-8px_rgba(15,23,42,0.15)]">
+                          Thao tác
+                        </th>
+                      </>
+                    )}
                   </tr>
                 </thead>
                 <tbody className={loading ? 'opacity-60' : ''}>
                   {data.items.map((attempt, index) => {
                     const statusMeta = getAttemptDisplayStatus(attempt.status);
+                    const rowNotStarted = attempt.status === 'NOT_STARTED';
                     return (
-                      <tr key={attempt.id} className="table-row">
+                      <tr
+                        key={attempt.id || attempt.studentId}
+                        className="table-row bg-white"
+                      >
                         <td className="px-5 py-4 text-slate-500">
                           {(pagination.page - 1) * pagination.limit + index + 1}
                         </td>
@@ -429,47 +570,66 @@ export default function ExamResultsPage() {
                           <p className="font-semibold text-slate-900">{attempt.student.fullName}</p>
                           <p className="text-xs text-slate-500">{attempt.student.studentCode}</p>
                         </td>
-                        <td className="px-4 py-4 text-slate-600">#{attempt.attemptNumber}</td>
-                        <td className="px-4 py-4">
-                          <Badge variant={attempt.exitCount ? 'locked' : 'neutral'}>
-                            {attempt.exitCount || 0}
-                          </Badge>
-                        </td>
-                        <td className="px-4 py-4 text-xs text-slate-500">
-                          {formatDateTime(attempt.startedAt)}
-                        </td>
-                        <td className="px-4 py-4 text-xs text-slate-500">
-                          {attempt.submittedAt ? formatDateTime(attempt.submittedAt) : '—'}
-                        </td>
-                        <td className="px-4 py-4">
-                          <Badge variant={statusMeta.variant}>{statusMeta.label}</Badge>
-                        </td>
-                        <td className="px-4 py-4">
-                          {attempt.score === null || attempt.score === undefined ? (
-                            <span className="text-slate-400">—</span>
-                          ) : (
-                            <div>
-                              <p className="font-bold text-slate-900">
-                                {attempt.score}
-                                <span className="text-xs font-medium text-slate-500">
-                                  /{attempt.maxScore}
-                                </span>
-                              </p>
-                              <p className="text-xs text-slate-500">{attempt.percent}%</p>
-                            </div>
-                          )}
-                        </td>
-                        <td className="px-4 py-4 text-right">
-                          <button
-                            type="button"
-                            onClick={() => openAttemptDetail(attempt.id)}
-                            className="focus-ring rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
-                            title="Xem chi tiết bài làm"
-                            aria-label={`Xem chi tiết bài làm của ${attempt.student.fullName}`}
-                          >
-                            <Eye className="h-4 w-4" />
-                          </button>
-                        </td>
+                        {isNotStarted ? null : (
+                          <>
+                            <td className="px-4 py-4 text-slate-600">
+                              {rowNotStarted ? '—' : `#${attempt.attemptNumber}`}
+                            </td>
+                            <td className="px-4 py-4">
+                              {rowNotStarted ? (
+                                <span className="text-slate-400">—</span>
+                              ) : (
+                                <Badge variant={attempt.exitCount ? 'locked' : 'neutral'}>
+                                  {attempt.exitCount || 0}
+                                </Badge>
+                              )}
+                            </td>
+                            <td className="px-4 py-4">
+                              <Badge variant={statusMeta.variant}>{statusMeta.label}</Badge>
+                            </td>
+                            <td className="px-4 py-4">
+                              {attempt.score === null || attempt.score === undefined ? (
+                                <span className="text-slate-400">—</span>
+                              ) : (
+                                <div>
+                                  <p className="font-bold text-slate-900">
+                                    {attempt.score}
+                                    <span className="text-xs font-medium text-slate-500">
+                                      /{attempt.maxScore}
+                                    </span>
+                                  </p>
+                                  <p className="text-xs text-slate-500">{attempt.percent}%</p>
+                                </div>
+                              )}
+                            </td>
+                            <td className="sticky right-0 z-[1] bg-inherit px-4 py-4 text-right shadow-[-6px_0_12px_-8px_rgba(15,23,42,0.15)]">
+                              {attempt.id ? (
+                                <div className="flex items-center justify-end gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => openAttemptDetail(attempt.id)}
+                                    className="focus-ring inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+                                    title="Xem chi tiết bài làm"
+                                    aria-label={`Xem chi tiết bài làm của ${attempt.student.fullName}`}
+                                  >
+                                    <Eye className="h-4 w-4" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setDeleteTarget(attempt)}
+                                    className="focus-ring inline-flex h-8 w-8 items-center justify-center rounded-lg text-rose-500 transition hover:bg-rose-50 hover:text-rose-700"
+                                    title="Xóa bài làm"
+                                    aria-label={`Xóa bài làm của ${attempt.student.fullName}`}
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </button>
+                                </div>
+                              ) : (
+                                <span className="text-slate-400">—</span>
+                              )}
+                            </td>
+                          </>
+                        )}
                       </tr>
                     );
                   })}
@@ -482,6 +642,7 @@ export default function ExamResultsPage() {
               total={pagination.total}
               limit={pagination.limit}
               onChange={setPage}
+              onLimitChange={handleLimitChange}
             />
           </>
         )}
@@ -508,6 +669,32 @@ export default function ExamResultsPage() {
         detail={detailData}
         error={detailError}
         onRetry={() => openAttemptDetail(detailAttemptId)}
+        onDelete={() => {
+          if (!detailData) return;
+          closeAttemptDetail();
+          setDeleteTarget({
+            id: detailData.attempt.id,
+            status: detailData.attempt.status,
+            attemptNumber: detailData.attempt.attemptNumber,
+            student: detailData.student,
+          });
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleDeleteAttempt}
+        loading={deleting}
+        title="Xóa bài làm này?"
+        description={
+          deleteTarget
+            ? deleteTarget.status === 'IN_PROGRESS'
+              ? `Bài làm lượt #${deleteTarget.attemptNumber} của ${deleteTarget.student.fullName} đang diễn ra sẽ bị xóa và phiên thi hiện tại dừng ngay. Học sinh nhập lại mã ca thi và mã học sinh để bắt đầu lượt mới.`
+              : `Bài làm lượt #${deleteTarget.attemptNumber} của ${deleteTarget.student.fullName} sẽ bị xóa vĩnh viễn, không thể phục hồi. Số lượt đã dùng của học sinh giảm đi 1.`
+            : ''
+        }
+        confirmLabel="Xóa bài làm"
       />
     </div>
   );

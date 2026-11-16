@@ -24,6 +24,7 @@ export function getExamDisplayStatus(exam) {
 export function getAttemptDisplayStatus(status) {
   if (status === 'SUBMITTED') return { label: 'Đã nộp', variant: 'active' };
   if (status === 'AUTO_SUBMITTED') return { label: 'Tự nộp', variant: 'warning' };
+  if (status === 'NOT_STARTED') return { label: 'Chưa thi', variant: 'neutral' };
   return { label: 'Đang làm', variant: 'info' };
 }
 

@@ -17,7 +17,6 @@ import { formatDate } from '../../utils/format';
 import PageHeader from '../../components/PageHeader';
 import SearchInput from '../../components/SearchInput';
 import Button from '../../components/Button';
-import Badge from '../../components/Badge';
 import Pagination from '../../components/Pagination';
 import EmptyState from '../../components/EmptyState';
 import LoadingState from '../../components/LoadingState';
@@ -28,6 +27,7 @@ export default function ClassListPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const debouncedSearch = useDebounce(searchTerm, 400);
   const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(20);
   const [data, setData] = useState({ items: [], pagination: null });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -40,7 +40,7 @@ export default function ClassListPage() {
     setLoading(true);
     setError('');
     classApi
-      .list({ page, limit: 10, search: debouncedSearch })
+      .list({ page, limit, search: debouncedSearch })
       .then(({ data: payload }) => {
         if (!active) return;
         setData({ items: payload.data, pagination: payload.pagination });
@@ -57,10 +57,15 @@ export default function ClassListPage() {
     return () => {
       active = false;
     };
-  }, [page, debouncedSearch, reloadKey, toast]);
+  }, [page, limit, debouncedSearch, reloadKey, toast]);
 
   const handleSearch = (event) => {
     setSearchTerm(event.target.value);
+    setPage(1);
+  };
+
+  const handleLimitChange = (nextLimit) => {
+    setLimit(nextLimit);
     setPage(1);
   };
 
@@ -91,7 +96,7 @@ export default function ClassListPage() {
           <SearchInput
             value={searchTerm}
             onChange={handleSearch}
-            placeholder="Tìm theo tên lớp, mã lớp, năm học..."
+            placeholder="Tìm theo tên lớp, năm học..."
             className="w-full sm:max-w-sm"
           />
           <div className="flex items-center justify-between gap-3 sm:justify-end">
@@ -166,7 +171,6 @@ export default function ClassListPage() {
                   <tr className="table-header">
                     <th className="w-14 px-5 py-3.5 font-semibold">STT</th>
                     <th className="px-4 py-3.5 font-semibold">Tên lớp</th>
-                    <th className="px-4 py-3.5 font-semibold">Mã lớp</th>
                     <th className="px-4 py-3.5 font-semibold">Năm học</th>
                     <th className="px-4 py-3.5 font-semibold">Số học sinh</th>
                     <th className="px-4 py-3.5 font-semibold">Ngày tạo</th>
@@ -197,10 +201,7 @@ export default function ClassListPage() {
                           </span>
                         </Link>
                       </td>
-                      <td className="px-4 py-4">
-                        <Badge variant="neutral">{classroom.classCode}</Badge>
-                      </td>
-                      <td className="px-4 py-4 text-slate-600">{classroom.schoolYear}</td>
+                      <td className="px-4 py-4 text-slate-600">{classroom.schoolYear || '—'}</td>
                       <td className="px-4 py-4">
                         <span className="inline-flex items-center gap-1.5 text-slate-700">
                           <Users className="h-4 w-4 text-slate-400" />
@@ -245,6 +246,7 @@ export default function ClassListPage() {
               total={pagination.total}
               limit={pagination.limit}
               onChange={setPage}
+              onLimitChange={handleLimitChange}
             />
           </>
         )}

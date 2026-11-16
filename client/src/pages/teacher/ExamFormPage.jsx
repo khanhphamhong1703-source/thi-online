@@ -1251,7 +1251,7 @@ export default function ExamFormPage({ mode }) {
                               key={classroom.id}
                               type="button"
                               aria-pressed={checked}
-                              title={`${classroom.name} · ${classroom.classCode}`}
+                              title={classroom.name}
                               onClick={() => toggleClass(classroom.id)}
                               className={
                                 checked

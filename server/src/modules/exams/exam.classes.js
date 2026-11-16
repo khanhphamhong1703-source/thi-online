@@ -4,7 +4,6 @@ const ApiError = require('../../utils/ApiError');
 const classSelect = {
   id: true,
   name: true,
-  classCode: true,
   schoolYear: true,
   isArchived: true,
 };

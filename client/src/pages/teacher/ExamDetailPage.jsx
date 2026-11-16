@@ -5,6 +5,7 @@ import {
   BarChart3,
   Copy,
   Edit3,
+  Eye,
   FileText,
   Presentation,
   Shuffle,
@@ -21,6 +22,7 @@ import LoadingState from '../../components/LoadingState';
 import Button from '../../components/Button';
 import Badge from '../../components/Badge';
 import ConfirmDialog from '../../components/ConfirmDialog';
+import ExamPreviewModal from '../../components/teacher/ExamPreviewModal';
 
 export default function ExamDetailPage() {
   const { id } = useParams();
@@ -31,6 +33,7 @@ export default function ExamDetailPage() {
   const [error, setError] = useState('');
   const [confirmType, setConfirmType] = useState(null);
   const [actionLoading, setActionLoading] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -187,14 +190,12 @@ export default function ExamDetailPage() {
                         }
                       >
                         {classroom.name}
-                        <span className="font-normal text-slate-600">{classroom.classCode}</span>
                         {classroom.isArchived ? <span className="font-normal">Đã lưu trữ</span> : null}
                       </span>
                     ))
                   ) : exam.class ? (
                     <span className="inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700">
                       {exam.class.name}
-                      <span className="font-normal text-slate-600">{exam.class.classCode}</span>
                     </span>
                   ) : (
                     <span className="text-sm text-slate-500">Chưa gán lớp</span>
@@ -350,6 +351,14 @@ export default function ExamDetailPage() {
               </Button>
               <Button
                 variant="secondary"
+                icon={Eye}
+                className="w-full justify-start"
+                onClick={() => setPreviewOpen(true)}
+              >
+                Xem trước
+              </Button>
+              <Button
+                variant="secondary"
                 icon={Presentation}
                 className="w-full justify-start"
                 onClick={handlePresent}
@@ -401,6 +410,12 @@ export default function ExamDetailPage() {
         title={confirmConfig.title}
         description={confirmConfig.description}
         confirmLabel={confirmConfig.confirmLabel}
+      />
+
+      <ExamPreviewModal
+        open={previewOpen}
+        onClose={() => setPreviewOpen(false)}
+        exam={exam}
       />
     </div>
   );

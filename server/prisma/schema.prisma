@@ -49,8 +49,7 @@ model RefreshToken {
 model Class {
   id          String       @id @default(auto()) @map("_id") @db.ObjectId
   name        String
-  classCode   String
-  schoolYear  String
+  schoolYear  String?
   description String?
   teacherId   String       @db.ObjectId
   teacher     User         @relation("TeacherClasses", fields: [teacherId], references: [id])
@@ -61,7 +60,6 @@ model Class {
   enrollments Enrollment[]
   exams       Exam[]
 
-  @@unique([teacherId, classCode])
   @@index([teacherId, isArchived])
   @@map("classes")
 }

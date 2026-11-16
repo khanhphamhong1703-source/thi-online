@@ -2,6 +2,7 @@ import { AlertTriangle, CheckCircle2, Clock3, XCircle } from 'lucide-react';
 import Modal from './Modal';
 import Badge from './Badge';
 import Button from './Button';
+import MathText from './MathText';
 import LoadingState from './LoadingState';
 import { formatDateTime } from '../utils/format';
 import { SECTION_TITLES, getAttemptDisplayStatus } from '../utils/exam';
@@ -29,6 +30,7 @@ export default function ExamAttemptDetailModal({
   detail,
   error,
   onRetry,
+  onDelete,
 }) {
   const statusMeta = detail ? getAttemptDisplayStatus(detail.attempt.status) : null;
   const attempt = detail?.attempt;
@@ -48,7 +50,20 @@ export default function ExamAttemptDetailModal({
           ? `${detail.student.fullName} · ${detail.student.studentCode} · Lượt #${detail.attempt.attemptNumber}`
           : 'Xem đáp án đã chọn và đáp án đúng của từng câu.'
       }
-      footer={<Button variant="secondary" onClick={onClose}>Đóng</Button>}
+      footer={
+        <div className="flex w-full items-center justify-between gap-2">
+          {onDelete && detail ? (
+            <Button variant="ghost-danger" onClick={onDelete}>
+              Xóa bài làm
+            </Button>
+          ) : (
+            <span />
+          )}
+          <Button variant="secondary" onClick={onClose}>
+            Đóng
+          </Button>
+        </div>
+      }
     >
       {loading ? <LoadingState label="Đang tải chi tiết bài làm..." /> : null}
 
@@ -148,7 +163,7 @@ export default function ExamAttemptDetailModal({
                   </div>
 
                   <p className="mt-2 whitespace-pre-line text-sm leading-6 text-slate-800">
-                    {question.content}
+                    <MathText value={question.content} />
                   </p>
 
                   {question.missing ? (
@@ -162,19 +177,18 @@ export default function ExamAttemptDetailModal({
                         {(question.statements || []).map((statement) => (
                           <div
                             key={`${question.id}-${statement.index}`}
-                            className={`flex items-start gap-3 rounded-lg border p-3 ${
-                              statement.isCorrect
+                            className={`flex items-start gap-3 rounded-lg border p-3 ${statement.isCorrect
                                 ? 'border-emerald-300 bg-emerald-50'
                                 : statement.selected !== null
                                   ? 'border-rose-300 bg-rose-50'
                                   : 'border-slate-200 bg-white'
-                            }`}
+                              }`}
                           >
                             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-600">
                               {statement.index + 1}
                             </span>
                             <span className="flex-1 pt-0.5 text-sm leading-6 text-slate-700">
-                              {statement.content}
+                              <MathText value={statement.content} />
                             </span>
                             <Badge variant={statement.isCorrect ? 'active' : 'locked'}>
                               {statement.selected === null
@@ -211,27 +225,25 @@ export default function ExamAttemptDetailModal({
                           return (
                             <div
                               key={`${question.id}-${option.index}`}
-                              className={`flex items-start gap-3 rounded-lg border p-3 ${
-                                option.isCorrect
+                              className={`flex items-start gap-3 rounded-lg border p-3 ${option.isCorrect
                                   ? 'border-emerald-300 bg-emerald-50'
                                   : selectedWrong
                                     ? 'border-rose-300 bg-rose-50'
                                     : 'border-slate-200 bg-white'
-                              }`}
+                                }`}
                             >
                               <span
-                                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-                                  option.isCorrect
+                                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${option.isCorrect
                                     ? 'bg-emerald-600 text-white'
                                     : selectedWrong
                                       ? 'bg-rose-600 text-white'
                                       : 'bg-slate-100 text-slate-500'
-                                }`}
+                                  }`}
                               >
                                 {option.label}
                               </span>
                               <span className="flex-1 pt-0.5 text-sm leading-6 text-slate-700">
-                                {option.text}
+                                <MathText value={option.text} />
                               </span>
                               {option.isSelected ? (
                                 <Badge variant={option.isCorrect ? 'active' : 'locked'}>

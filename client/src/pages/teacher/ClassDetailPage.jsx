@@ -6,7 +6,6 @@ import {
   CalendarDays,
   Edit3,
   GraduationCap,
-  Hash,
   Users,
 } from 'lucide-react';
 import { classApi } from '../../api/classes';
@@ -101,7 +100,7 @@ export default function ClassDetailPage() {
               <div>
                 <h2 className="text-lg font-bold text-slate-900">{classroom.name}</h2>
                 <p className="text-sm text-slate-500">
-                  {classroom.classCode} · {classroom.schoolYear}
+                  {classroom.schoolYear || 'Chưa cập nhật năm học'}
                 </p>
               </div>
             </div>
@@ -126,15 +125,10 @@ export default function ClassDetailPage() {
 
           <dl className="mt-5 grid gap-5 sm:grid-cols-2">
             <div>
-              <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Mã lớp</dt>
-              <dd className="mt-1.5 flex items-center gap-2 text-sm font-medium text-slate-800">
-                <Hash className="h-4 w-4 text-slate-400" /> {classroom.classCode}
-              </dd>
-            </div>
-            <div>
               <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Năm học</dt>
               <dd className="mt-1.5 flex items-center gap-2 text-sm font-medium text-slate-800">
-                <CalendarDays className="h-4 w-4 text-slate-400" /> {classroom.schoolYear}
+                <CalendarDays className="h-4 w-4 text-slate-400" />{' '}
+                {classroom.schoolYear || 'Chưa cập nhật'}
               </dd>
             </div>
             <div>

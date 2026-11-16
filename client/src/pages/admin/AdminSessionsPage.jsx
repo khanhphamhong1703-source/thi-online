@@ -27,6 +27,7 @@ export default function AdminSessionsPage() {
   const debouncedSearch = useDebounce(searchTerm, 400);
   const [status, setStatus] = useState('ACTIVE');
   const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(20);
   const [data, setData] = useState({ items: [], pagination: null });
   const [summary, setSummary] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -42,7 +43,7 @@ export default function AdminSessionsPage() {
     setError('');
 
     adminSessionsApi
-      .list({ page, limit: 20, search: debouncedSearch, status })
+      .list({ page, limit, search: debouncedSearch, status })
       .then(({ data: payload }) => {
         if (!active) return;
         setData({ items: payload.data || [], pagination: payload.pagination });
@@ -59,7 +60,12 @@ export default function AdminSessionsPage() {
     return () => {
       active = false;
     };
-  }, [page, debouncedSearch, status, reloadKey]);
+  }, [page, limit, debouncedSearch, status, reloadKey]);
+
+  const handleLimitChange = (nextLimit) => {
+    setLimit(nextLimit);
+    setPage(1);
+  };
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
@@ -296,6 +302,7 @@ export default function AdminSessionsPage() {
             total={data.pagination.total}
             limit={data.pagination.limit}
             onChange={setPage}
+            onLimitChange={handleLimitChange}
           />
         ) : null}
       </section>

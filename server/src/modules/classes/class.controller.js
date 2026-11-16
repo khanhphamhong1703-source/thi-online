@@ -24,7 +24,6 @@ const createClass = asyncHandler(async (req, res) => {
     targetLabel: data.name,
     data: {
       name: data.name,
-      classCode: data.classCode,
       schoolYear: data.schoolYear,
       studentCount: data._count?.enrollments ?? 0,
     },
@@ -45,7 +44,6 @@ const updateClass = asyncHandler(async (req, res) => {
     targetLabel: data.name,
     data: {
       name: data.name,
-      classCode: data.classCode,
       schoolYear: data.schoolYear,
       studentCount: data._count?.enrollments ?? 0,
     },
@@ -66,7 +64,6 @@ const archiveClass = asyncHandler(async (req, res) => {
     targetLabel: data.name,
     data: {
       name: data.name,
-      classCode: data.classCode,
       studentCount: data._count?.enrollments ?? 0,
     },
   });

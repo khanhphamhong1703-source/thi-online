@@ -30,6 +30,7 @@ export default function ExamListPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const debouncedSearch = useDebounce(searchTerm, 400);
   const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(20);
   const [data, setData] = useState({ items: [], pagination: null });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -40,7 +41,7 @@ export default function ExamListPage() {
     setLoading(true);
     setError('');
     examApi
-      .list({ page, limit: 10, search: debouncedSearch })
+      .list({ page, limit, search: debouncedSearch })
       .then(({ data: payload }) => {
         if (!active) return;
         setData({ items: payload.data, pagination: payload.pagination });
@@ -57,10 +58,15 @@ export default function ExamListPage() {
     return () => {
       active = false;
     };
-  }, [page, debouncedSearch, reloadKey, toast]);
+  }, [page, limit, debouncedSearch, reloadKey, toast]);
 
   const handleSearch = (event) => {
     setSearchTerm(event.target.value);
+    setPage(1);
+  };
+
+  const handleLimitChange = (nextLimit) => {
+    setLimit(nextLimit);
     setPage(1);
   };
 
@@ -175,9 +181,6 @@ export default function ExamListPage() {
                           )
                           .join(', ')
                       : exam.class?.name || '—';
-                    const classCodes = examClasses.length
-                      ? examClasses.map((classroom) => classroom.classCode).join(', ')
-                      : exam.class?.classCode || '';
                     return (
                       <tr key={exam.id} className="table-row">
                         <td className="px-5 py-4 text-slate-500">
@@ -199,9 +202,6 @@ export default function ExamListPage() {
                         <td className="px-4 py-4">
                           <p className="max-w-[220px] truncate font-medium text-slate-700" title={classNames}>
                             {classNames}
-                          </p>
-                          <p className="max-w-[220px] truncate text-xs text-slate-500" title={classCodes}>
-                            {classCodes}
                           </p>
                         </td>
                         <td className="px-4 py-4">
@@ -263,6 +263,7 @@ export default function ExamListPage() {
               total={pagination.total}
               limit={pagination.limit}
               onChange={setPage}
+              onLimitChange={handleLimitChange}
             />
           </>
         )}

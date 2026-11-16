@@ -97,7 +97,6 @@ async function buildExportBuffer(examId, teacherId, classId) {
         attempt,
         classId: attemptClassId,
         className: classroom?.name || '',
-        classCode: classroom?.classCode || '',
       };
     })
     .sort(
@@ -137,7 +136,7 @@ async function buildExportBuffer(examId, teacherId, classId) {
   metaCell.value = [
     `Môn: ${exam.subject}`,
     classes.length
-      ? `Lớp: ${classes.map((classroom) => `${classroom.name} (${classroom.classCode})`).join(', ')}`
+      ? `Lớp: ${classes.map((classroom) => classroom.name).join(', ')}`
       : '',
     `Xuất lúc: ${formatDateTime(new Date())}`,
   ]
@@ -167,7 +166,7 @@ async function buildExportBuffer(examId, teacherId, classId) {
   headerRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F172A' } };
   headerRow.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
 
-  rows.forEach(({ attempt, className, classCode }, index) => {
+  rows.forEach(({ attempt, className }, index) => {
     const percent =
       attempt.maxScore > 0 && attempt.score !== null
         ? Math.round((Number(attempt.score) / Number(attempt.maxScore)) * 10000) / 100
@@ -176,7 +175,7 @@ async function buildExportBuffer(examId, teacherId, classId) {
       index + 1,
       attempt.student.studentCode,
       attempt.student.fullName,
-      className ? `${className}${classCode ? ` (${classCode})` : ''}` : '',
+      className,
       attempt.attemptNumber,
       formatDateTime(attempt.startedAt),
       formatDateTime(attempt.submittedAt),
@@ -218,7 +217,7 @@ async function buildExportBuffer(examId, teacherId, classId) {
   return {
     buffer: Buffer.from(buffer),
     fileName: `bang-diem-${safeFileName(exam.title)}${
-      selectedClass ? `-${safeFileName(selectedClass.classCode || selectedClass.name)}` : ''
+      selectedClass ? `-${safeFileName(selectedClass.name)}` : ''
     }.xlsx`,
     examTitle: exam.title,
     attemptCount: rows.length,

@@ -153,8 +153,21 @@ const resultsQuerySchema = z.object({
   limit: z.coerce.number().int().positive().max(100).default(10),
   search: z.string().trim().max(100).optional().default(''),
   classId: objectId.optional(),
+  sort: z
+    .enum([
+      'student',
+      'attemptNumber',
+      'exitCount',
+      'startedAt',
+      'submittedAt',
+      'status',
+      'score',
+    ])
+    .optional()
+    .default('startedAt'),
+  dir: z.enum(['asc', 'desc']).optional().default('desc'),
   status: z
-    .enum(['all', 'IN_PROGRESS', 'SUBMITTED', 'AUTO_SUBMITTED'])
+    .enum(['all', 'IN_PROGRESS', 'SUBMITTED', 'AUTO_SUBMITTED', 'NOT_STARTED'])
     .optional()
     .default('all'),
 });

@@ -2,8 +2,8 @@ const prisma = require('../../config/prisma');
 const ApiError = require('../../utils/ApiError');
 const { getPagination, paginationMeta } = require('../../utils/pagination');
 
-function buildSearchText(name, classCode, schoolYear) {
-  return [name, classCode, schoolYear].join(' ').toLowerCase();
+function buildSearchText(name, schoolYear) {
+  return [name, schoolYear || ''].join(' ').toLowerCase();
 }
 
 function normalizeOptional(value) {
@@ -55,23 +55,13 @@ async function getClass(classId, teacherId) {
 }
 
 async function createClass(teacherId, payload) {
-  const classCode = payload.classCode.trim().toUpperCase();
-  const duplicate = await prisma.class.findFirst({
-    where: { teacherId, classCode },
-  });
-
-  if (duplicate) {
-    throw new ApiError(409, 'Mã lớp đã tồn tại trong tài khoản của bạn');
-  }
-
   return prisma.class.create({
     data: {
       name: payload.name,
-      classCode,
-      schoolYear: payload.schoolYear,
+      schoolYear: normalizeOptional(payload.schoolYear),
       description: normalizeOptional(payload.description),
       teacherId,
-      searchText: buildSearchText(payload.name, classCode, payload.schoolYear),
+      searchText: buildSearchText(payload.name, normalizeOptional(payload.schoolYear)),
     },
     include: { _count: { select: { enrollments: true } } },
   });
@@ -85,26 +75,12 @@ async function updateClass(classId, teacherId, payload) {
 
   const data = {};
   if (payload.name !== undefined) data.name = payload.name;
-  if (payload.schoolYear !== undefined) data.schoolYear = payload.schoolYear;
+  if (payload.schoolYear !== undefined) data.schoolYear = normalizeOptional(payload.schoolYear);
   if (payload.description !== undefined) data.description = normalizeOptional(payload.description);
 
-  if (payload.classCode !== undefined) {
-    const classCode = payload.classCode.trim().toUpperCase();
-    if (classCode !== existing.classCode) {
-      const duplicate = await prisma.class.findFirst({
-        where: { teacherId, classCode, id: { not: classId } },
-      });
-      if (duplicate) {
-        throw new ApiError(409, 'Mã lớp đã tồn tại trong tài khoản của bạn');
-      }
-    }
-    data.classCode = classCode;
-  }
-
   const name = data.name ?? existing.name;
-  const classCode = data.classCode ?? existing.classCode;
   const schoolYear = data.schoolYear ?? existing.schoolYear;
-  data.searchText = buildSearchText(name, classCode, schoolYear);
+  data.searchText = buildSearchText(name, schoolYear);
 
   return prisma.class.update({
     where: { id: classId },

@@ -15,6 +15,8 @@ export const examApi = {
   results: (id, params) => api.get(`/exams/${id}/attempts`, { params }),
   attemptDetail: (examId, attemptId) =>
     api.get(`/exams/${examId}/attempts/${attemptId}`),
+  deleteAttempt: (examId, attemptId) =>
+    api.delete(`/exams/${examId}/attempts/${attemptId}`),
   exportResults: (id, classId) =>
     api.get(`/exams/${id}/results/export`, {
       params: classId ? { classId } : undefined,

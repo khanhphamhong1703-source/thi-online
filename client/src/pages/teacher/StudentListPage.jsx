@@ -38,6 +38,7 @@ export default function StudentListPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const debouncedSearch = useDebounce(searchTerm, 400);
   const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(20);
   const [students, setStudents] = useState({ items: [], pagination: null });
   const [loading, setLoading] = useState(false);
   const [listError, setListError] = useState('');
@@ -71,7 +72,7 @@ export default function StudentListPage() {
     setLoading(true);
     setListError('');
     studentApi
-      .listByClass(classId, { page, limit: 10, search: debouncedSearch })
+      .listByClass(classId, { page, limit, search: debouncedSearch })
       .then(({ data }) => {
         if (!active) return;
         setStudents({ items: data.data, pagination: data.pagination });
@@ -88,10 +89,15 @@ export default function StudentListPage() {
     return () => {
       active = false;
     };
-  }, [classId, page, debouncedSearch, reloadKey, toast]);
+  }, [classId, page, limit, debouncedSearch, reloadKey, toast]);
 
   const handleSearch = (event) => {
     setSearchTerm(event.target.value);
+    setPage(1);
+  };
+
+  const handleLimitChange = (nextLimit) => {
+    setLimit(nextLimit);
     setPage(1);
   };
 
@@ -101,7 +107,7 @@ export default function StudentListPage() {
       const response = await studentApi.exportByClass(classId);
       const filename = getFilenameFromDisposition(
         response.headers['content-disposition'],
-        `danh-sach-hoc-sinh-${classroom?.classCode || classId}.xlsx`
+        `danh-sach-hoc-sinh-${classroom?.name || classId}.xlsx`
       );
       downloadBlob(response.data, filename);
       toast.success('Đã xuất danh sách học sinh ra Excel');
@@ -332,6 +338,7 @@ export default function StudentListPage() {
               total={pagination.total}
               limit={pagination.limit}
               onChange={setPage}
+              onLimitChange={handleLimitChange}
             />
           </>
         )}
