@@ -54,6 +54,7 @@ model Class {
   teacherId   String       @db.ObjectId
   teacher     User         @relation("TeacherClasses", fields: [teacherId], references: [id])
   isArchived  Boolean      @default(false)
+  sortOrder   Int          @default(0)
   searchText  String       @default("")
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
@@ -146,7 +147,6 @@ model Question {
 
 model ExamAttempt {
   id                      String    @id @default(auto()) @map("_id") @db.ObjectId
-  attemptNumber           Int
   status                  String    @default("IN_PROGRESS")
   answers                 Json?
   questionOrder           String[]
@@ -167,7 +167,7 @@ model ExamAttempt {
   createdAt               DateTime  @default(now())
   updatedAt               DateTime  @updatedAt
 
-  @@unique([examId, studentId, attemptNumber])
+  @@index([examId, studentId, startedAt])
   @@index([examId, status])
   @@index([studentId])
   @@map("exam_attempts")

@@ -597,7 +597,7 @@ export default function ExamFormPage({ mode }) {
                 <p className="truncate text-[11px] font-bold uppercase tracking-wide text-slate-500">
                   Phần {group.section} - {SECTION_TITLES[group.section]}
                 </p>
-                <span className="text-[10px] text-slate-400">{group.items.length}</span>
+                <span className="text-[11px] text-slate-500">{group.items.length}</span>
               </div>
               <div className="grid grid-cols-5 gap-1.5">
                 {group.items.map(({ question, index }) => (
@@ -792,7 +792,7 @@ export default function ExamFormPage({ mode }) {
                                     [group.section]: event.target.value,
                                   }))
                                 }
-                                className="h-6 w-14 rounded border-0 bg-transparent px-1 text-center text-xs font-semibold text-slate-800 focus:outline-none"
+                                className="h-6 w-14 rounded border-0 bg-transparent px-1 text-center text-base font-semibold text-slate-800 focus:outline-none sm:text-xs"
                                 aria-label={`Điểm phần ${group.section}`}
                               />
                               <button
@@ -895,7 +895,7 @@ export default function ExamFormPage({ mode }) {
                                                 points: event.target.value,
                                               })
                                             }
-                                            className="h-7 w-14 rounded-md px-1 text-center text-xs font-semibold"
+                                            className="h-7 w-14 rounded-md px-1 text-center text-base font-semibold sm:text-xs"
                                           />
                                           điểm
                                         </span>
@@ -907,7 +907,7 @@ export default function ExamFormPage({ mode }) {
                                         onChange={(event) =>
                                           changeSection(questionIndex, event.target.value)
                                         }
-                                        className="h-7 rounded-md border border-slate-200 bg-slate-50 px-1.5 text-[11px] font-medium text-slate-600 focus:border-brand-400 focus:outline-none"
+                                        className="h-7 rounded-md border border-slate-200 bg-slate-50 px-1.5 text-base font-medium text-slate-600 focus:border-brand-400 focus:outline-none sm:text-[11px]"
                                         aria-label={`Chuyển câu ${questionIndex + 1} sang phần`}
                                       >
                                         {SECTIONS.map((section) => (
@@ -1005,7 +1005,7 @@ export default function ExamFormPage({ mode }) {
                                                   autoComplete="off"
                                                   placeholder={`Đáp án ${OPTION_LETTERS[optionIndex]}`}
                                                   aria-label={`Đáp án ${OPTION_LETTERS[optionIndex]} của câu ${questionIndex + 1}`}
-                                                  className="min-w-0 flex-1 bg-transparent px-1 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none"
+                                                  className="min-w-0 flex-1 bg-transparent px-1 text-base text-slate-800 placeholder:text-slate-400 focus:outline-none sm:text-sm"
                                                   onChange={(event) =>
                                                     updateOption(
                                                       questionIndex,
@@ -1035,7 +1035,7 @@ export default function ExamFormPage({ mode }) {
                                           Bốn ý — chọn Đúng hoặc Sai
                                         </p>
                                         <div className="overflow-hidden rounded-lg border border-slate-200">
-                                          <div className="hidden grid-cols-[2rem_minmax(0,1fr)_4rem_4rem] items-center gap-2 border-b border-slate-100 bg-slate-50 px-2 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400 sm:grid">
+                                          <div className="hidden grid-cols-[2rem_minmax(0,1fr)_4rem_4rem] items-center gap-2 border-b border-slate-100 bg-slate-50 px-2 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500 sm:grid">
                                             <span className="text-center">Ý</span>
                                             <span>Nội dung</span>
                                             <span className="text-center">Đúng</span>
@@ -1057,7 +1057,7 @@ export default function ExamFormPage({ mode }) {
                                                   autoComplete="off"
                                                   placeholder={`Nội dung ý ${statementIndex + 1}`}
                                                   aria-label={`Nội dung ý ${statementIndex + 1} của câu ${questionIndex + 1}`}
-                                                  className="min-w-0 rounded-md border border-slate-200 px-2 py-1 text-sm text-slate-800 placeholder:text-slate-400 focus:border-brand-400 focus:outline-none"
+                                                  className="min-w-0 rounded-md border border-slate-200 px-2 py-1 text-base text-slate-800 placeholder:text-slate-400 focus:border-brand-400 focus:outline-none sm:text-sm"
                                                   onChange={(event) =>
                                                     updateStatement(
                                                       questionIndex,
@@ -1179,7 +1179,7 @@ export default function ExamFormPage({ mode }) {
                                             ))}
                                           </div>
                                         </div>
-                                        <p className="mt-1.5 text-[10px] leading-4 text-slate-400">
+                                        <p className="mt-1.5 text-[11px] leading-4 text-slate-500">
                                           Ô 1: -/0–9 · Ô 2–3: ,/0–9 · Ô 4: 0–9 · Ví dụ: 1,5 · -2,4 · 1254
                                         </p>
                                         {questionError.correctText ? (
@@ -1380,7 +1380,7 @@ export default function ExamFormPage({ mode }) {
               </div>
 
               <div className="border-t border-slate-100 pt-4">
-                <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
                   Tùy chọn ca thi
                 </p>
                 <div className="flex flex-wrap gap-2">

@@ -41,7 +41,7 @@ export default function Pagination({
             <select
               value={limit}
               onChange={(event) => onLimitChange(Number(event.target.value))}
-              className="focus-ring h-8 rounded-lg border border-slate-200 bg-white px-2 text-sm font-medium text-slate-700"
+              className="focus-ring h-9 rounded-lg border border-slate-200 bg-white px-2 text-base font-medium text-slate-700 sm:text-sm"
               aria-label="Số dòng mỗi trang"
             >
               {limitOptions.map((option) => (
@@ -58,7 +58,7 @@ export default function Pagination({
           type="button"
           onClick={() => onChange(page - 1)}
           disabled={page <= 1}
-          className="focus-ring inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+          className="focus-ring inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
           aria-label="Trang trước"
         >
           <ChevronLeft className="h-4 w-4" />
@@ -74,7 +74,7 @@ export default function Pagination({
               type="button"
               onClick={() => onChange(item)}
               className={cx(
-                'focus-ring inline-flex h-8 min-w-8 items-center justify-center rounded-lg px-2 text-sm font-medium transition',
+                'focus-ring inline-flex h-9 min-w-9 items-center justify-center rounded-lg px-2 text-sm font-medium transition',
                 item === page
                   ? 'bg-brand-600 text-white'
                   : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
@@ -89,7 +89,7 @@ export default function Pagination({
           type="button"
           onClick={() => onChange(page + 1)}
           disabled={page >= totalPages}
-          className="focus-ring inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+          className="focus-ring inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
           aria-label="Trang sau"
         >
           <ChevronRight className="h-4 w-4" />

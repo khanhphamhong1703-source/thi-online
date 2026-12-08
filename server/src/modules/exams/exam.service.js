@@ -1,5 +1,6 @@
 const prisma = require('../../config/prisma');
 const ApiError = require('../../utils/ApiError');
+const { getAttemptNumber, getAttemptNumberMap } = require('./attempt-number');
 const { getPagination, paginationMeta } = require('../../utils/pagination');
 const { normalizeSearchText } = require('../../utils/search');
 const {
@@ -298,11 +299,10 @@ async function updateExam(examId, teacherId, payload) {
 
 async function deleteExam(examId, teacherId) {
   const exam = await assertExamOwner(examId, teacherId);
-  if ((exam._count?.attempts ?? 0) > 0) {
-    throw new ApiError(400, 'Chỉ có thể xóa đề thi chưa có lượt làm bài');
-  }
+  const attemptCount = exam._count?.attempts ?? 0;
 
   await prisma.$transaction(async (transaction) => {
+    await transaction.examAttempt.deleteMany({ where: { examId } });
     await transaction.question.deleteMany({ where: { examId } });
     await transaction.exam.delete({ where: { id: examId } });
   });
@@ -311,13 +311,12 @@ async function deleteExam(examId, teacherId) {
     id: exam.id,
     title: exam.title,
     questionCount: exam.questions?.length ?? 0,
-    attemptCount: exam._count?.attempts ?? 0,
+    attemptCount,
   };
 }
 
 const RESULT_SORT_FIELDS = {
   student: (dir) => ({ student: { fullName: dir } }),
-  attemptNumber: (dir) => ({ attemptNumber: dir }),
   exitCount: (dir) => ({ exitCount: dir }),
   startedAt: (dir) => ({ startedAt: dir }),
   submittedAt: (dir) => ({ submittedAt: dir }),
@@ -453,6 +452,8 @@ async function getExamResults(
   const classes = await getClassesByIds(examClassIds);
   const classStudentIds = classId ? await getClassStudentIds(classId) : null;
   const { page: safePage, limit: safeLimit, skip } = getPagination(page, limit);
+  const attemptNumbers = await getAttemptNumberMap(examId);
+  const withNumber = (attempt) => ({ ...attempt, attemptNumber: attemptNumbers.get(attempt.id) });
   let attempts;
   let total;
 
@@ -490,7 +491,7 @@ async function getExamResults(
       where.student = { is: { searchText: { contains: normalizeSearchText(search) } } };
     }
 
-    if (statusFilter) {
+    if (statusFilter && sort !== 'attemptNumber') {
       [attempts, total] = await Promise.all([
         prisma.examAttempt.findMany({
           where,
@@ -506,6 +507,7 @@ async function getExamResults(
         }),
         prisma.examAttempt.count({ where }),
       ]);
+      attempts = attempts.map(withNumber);
     } else {
       // "Tất cả" phải gồm cả học sinh chưa thi, không chỉ các lượt đã có bài.
       const [rows, notStartedStudents] = await Promise.all([
@@ -513,10 +515,10 @@ async function getExamResults(
           where,
           include: { student: { select: RESULT_STUDENT_SELECT } },
         }),
-        listNotStartedStudents(examId, examClassIds, { classId, search }),
+        statusFilter ? Promise.resolve([]) : listNotStartedStudents(examId, examClassIds, { classId, search }),
       ]);
       const merged = [
-        ...rows,
+        ...rows.map(withNumber),
         ...notStartedStudents.map((student) => ({
           id: null,
           examId,
@@ -555,33 +557,32 @@ async function getExamResults(
   const maxScore = gradedAttempts.length
     ? Math.max(...gradedAttempts.map((attempt) => Number(attempt.maxScore)))
     : null;
+  const roundedMaxScore = maxScore === null ? null : Math.round(maxScore * 100) / 100;
   const average = (values) =>
     values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
   const round = (value) =>
     value === null ? null : Math.round(value * 100) / 100;
-  const bands = [
-    { label: '0–20%', min: 0, max: 20 },
-    { label: '20–40%', min: 20, max: 40 },
-    { label: '40–60%', min: 40, max: 60 },
-    { label: '60–80%', min: 60, max: 80 },
-    { label: '80–100%', min: 80, max: 100.0001 },
-  ];
-  const distribution = bands.map((band) => ({
-    label: band.label,
-    count: percentages.filter(
-      (value) => value >= band.min && value < band.max
-    ).length,
-  }));
+  const binCount =
+    roundedMaxScore === null ? 0 : Math.max(1, Math.ceil(roundedMaxScore));
+  const scoreDistribution = Array.from({ length: binCount }, (_, index) => {
+    const start = index;
+    const end = Math.min(index + 1, roundedMaxScore);
+    const isLast = index === binCount - 1;
+    const count = scoreValues.filter(
+      (value) => value >= start && (isLast ? value <= end : value < end)
+    ).length;
+    return { label: `${start}–${end}`, start, end, count };
+  });
   const stats = {
     total: percentages.length,
-    maxScore,
+    maxScore: roundedMaxScore,
     averageScore: round(average(scoreValues)),
     averagePercent: round(average(percentages)),
     highestScore: scoreValues.length ? Math.max(...scoreValues) : null,
     highestPercent: percentages.length ? Math.max(...percentages) : null,
     lowestScore: scoreValues.length ? Math.min(...scoreValues) : null,
     lowestPercent: percentages.length ? Math.min(...percentages) : null,
-    distribution,
+    scoreDistribution,
   };
 
   return {
@@ -790,7 +791,7 @@ async function getAttemptDetail(examId, attemptId, teacherId) {
     student: attempt.student,
     attempt: {
       id: attempt.id,
-      attemptNumber: attempt.attemptNumber,
+      attemptNumber: await getAttemptNumber(attempt),
       status: attempt.status,
       startedAt: attempt.startedAt,
       submittedAt: attempt.submittedAt,
@@ -812,7 +813,9 @@ async function deleteAttempt(examId, attemptId, teacherId) {
     where: { id: attemptId, examId },
     select: {
       id: true,
-      attemptNumber: true,
+      examId: true,
+      studentId: true,
+      startedAt: true,
       status: true,
       student: { select: { id: true, studentCode: true, fullName: true } },
     },
@@ -821,11 +824,12 @@ async function deleteAttempt(examId, attemptId, teacherId) {
     throw new ApiError(404, 'Không tìm thấy lượt làm bài');
   }
 
+  const attemptNumber = await getAttemptNumber(attempt);
   await prisma.examAttempt.delete({ where: { id: attempt.id } });
 
   return {
     id: attempt.id,
-    attemptNumber: attempt.attemptNumber,
+    attemptNumber,
     status: attempt.status,
     student: attempt.student,
     title: exam.title,

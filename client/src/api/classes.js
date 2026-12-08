@@ -7,4 +7,5 @@ export const classApi = {
   create: (payload) => api.post('/classes', payload),
   update: (id, payload) => api.patch(`/classes/${id}`, payload),
   archive: (id) => api.delete(`/classes/${id}`),
+  move: (id, direction) => api.patch(`/classes/${id}/move`, { direction }),
 };

@@ -26,4 +26,15 @@ const listClassesQuerySchema = z.object({
 
 const classIdSchema = z.object({ id: objectId });
 
-module.exports = { classBodySchema, updateClassSchema, listClassesQuerySchema, classIdSchema, objectId };
+const moveClassSchema = z.object({
+  direction: z.enum(['up', 'down'], { message: 'Hướng di chuyển không hợp lệ' }),
+});
+
+module.exports = {
+  classBodySchema,
+  updateClassSchema,
+  listClassesQuerySchema,
+  classIdSchema,
+  moveClassSchema,
+  objectId,
+};

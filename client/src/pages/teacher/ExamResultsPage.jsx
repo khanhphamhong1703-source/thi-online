@@ -27,12 +27,13 @@ import Pagination from '../../components/Pagination';
 import EmptyState from '../../components/EmptyState';
 import LoadingState from '../../components/LoadingState';
 import ExamAttemptDetailModal from '../../components/ExamAttemptDetailModal';
+import ScoreChartModal from '../../components/teacher/ScoreChartModal';
 import ConfirmDialog from '../../components/ConfirmDialog';
 
 const SORT_COLUMNS = [
   { key: 'student', label: 'Học sinh' },
-  { key: 'attemptNumber', label: 'Lượt' },
-  { key: 'exitCount', label: 'Thoát' },
+  { key: 'attemptNumber', label: 'Lượt', thClassName: 'hidden md:table-cell' },
+  { key: 'exitCount', label: 'Thoát', thClassName: 'hidden md:table-cell' },
   { key: 'status', label: 'Trạng thái' },
   { key: 'score', label: 'Điểm' },
 ];
@@ -43,14 +44,14 @@ function SortHeader({ column, sort, onSort }) {
 
   return (
     <th
-      className="px-4 py-3.5 font-semibold"
+      className={cx('px-4 py-3.5 font-semibold', column.thClassName)}
       aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
     >
       <button
         type="button"
         onClick={() => onSort(column.key)}
         className={cx(
-          'focus-ring inline-flex items-center gap-1.5 transition hover:text-slate-900',
+          'focus-ring -my-1 inline-flex items-center gap-1.5 py-1 transition hover:text-slate-900',
           active ? 'text-slate-900' : 'text-slate-600'
         )}
       >
@@ -80,6 +81,7 @@ export default function ExamResultsPage() {
   const [exporting, setExporting] = useState(false);
   const [regrading, setRegrading] = useState(false);
   const [confirmRegrade, setConfirmRegrade] = useState(false);
+  const [chartOpen, setChartOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [detailAttemptId, setDetailAttemptId] = useState(null);
@@ -163,9 +165,6 @@ export default function ExamResultsPage() {
   const hasFilters = Boolean(debouncedSearch) || status !== 'all' || classId !== 'all';
   const hasViewFilters = Boolean(debouncedSearch) || classId !== 'all';
   const stats = data.stats;
-  const distributionMax = stats
-    ? Math.max(1, ...stats.distribution.map((item) => item.count))
-    : 1;
 
   const handleExport = async () => {
     setExporting(true);
@@ -283,32 +282,33 @@ export default function ExamResultsPage() {
         <section className="surface mb-4 flex shrink-0 flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
             <div className="min-w-[84px]">
-              <p className="text-[11px] font-medium text-slate-500">Số bài đã nộp</p>
+              <p className="text-xs font-medium text-slate-500">Số bài đã nộp</p>
               <p className="text-lg font-bold leading-6 text-slate-900">{stats.total}</p>
             </div>
             <div className="min-w-[84px]">
-              <p className="text-[11px] font-medium text-slate-500">Điểm trung bình</p>
+              <p className="text-xs font-medium text-slate-500">Điểm trung bình</p>
               <p className="text-lg font-bold leading-6 text-slate-900">
                 {stats.averageScore === null ? (
                   '—'
                 ) : (
                   <>
                     {stats.averageScore}
-                    <span className="ml-1 text-xs font-medium text-slate-500">
-                      / {stats.maxScore}
+                    <span className="text-xs font-medium text-slate-500">
+                      {' / '}
+                      {stats.maxScore}
                     </span>
                   </>
                 )}
               </p>
             </div>
             <div className="min-w-[84px]">
-              <p className="text-[11px] font-medium text-slate-500">Tỷ lệ trung bình</p>
+              <p className="text-xs font-medium text-slate-500">Tỷ lệ trung bình</p>
               <p className="text-lg font-bold leading-6 text-slate-900">
                 {stats.averagePercent === null ? '—' : `${stats.averagePercent}%`}
               </p>
             </div>
             <div className="min-w-[84px]">
-              <p className="text-[11px] font-medium text-slate-500">Điểm cao nhất</p>
+              <p className="text-xs font-medium text-slate-500">Điểm cao nhất</p>
               <p className="text-lg font-bold leading-6 text-emerald-700">
                 {stats.highestScore === null ? (
                   '—'
@@ -323,7 +323,7 @@ export default function ExamResultsPage() {
               </p>
             </div>
             <div className="min-w-[84px]">
-              <p className="text-[11px] font-medium text-slate-500">Điểm thấp nhất</p>
+              <p className="text-xs font-medium text-slate-500">Điểm thấp nhất</p>
               <p className="text-lg font-bold leading-6 text-rose-700">
                 {stats.lowestScore === null ? (
                   '—'
@@ -340,31 +340,15 @@ export default function ExamResultsPage() {
           </div>
 
           {stats.total > 0 ? (
-            <div className="hidden items-end gap-1.5 sm:flex" aria-hidden="true">
-              {stats.distribution.map((item) => {
-                const height = (item.count / distributionMax) * 100;
-                return (
-                  <div
-                    key={item.label}
-                    className="flex w-12 flex-col items-center gap-1"
-                    title={`${item.label}: ${item.count} bài`}
-                  >
-                    <span className="text-[10px] font-semibold leading-3 text-slate-600">
-                      {item.count}
-                    </span>
-                    <div className="flex h-8 w-full items-end rounded bg-slate-100">
-                      <div
-                        className="w-full rounded bg-brand-500 transition-all"
-                        style={{ height: item.count ? `${Math.max(8, height)}%` : '0%' }}
-                      />
-                    </div>
-                    <span className="whitespace-nowrap text-[10px] leading-3 text-slate-400">
-                      {item.label}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={BarChart3}
+              onClick={() => setChartOpen(true)}
+              className="w-full shrink-0 sm:w-auto"
+            >
+              Xem biểu đồ
+            </Button>
           ) : null}
         </section>
       ) : null}
@@ -527,10 +511,10 @@ export default function ExamResultsPage() {
         ) : (
           <>
             <div className="min-h-0 flex-1 overflow-auto">
-              <table className={cx('w-full text-sm', isNotStarted ? 'min-w-[420px]' : 'min-w-[760px]')}>
+              <table className={cx('w-full text-sm', isNotStarted ? 'min-w-0 md:min-w-[420px]' : 'min-w-0 md:min-w-[700px]')}>
                 <thead className="sticky top-0 z-10">
                   <tr className="table-header">
-                    <th className="w-14 px-5 py-3.5 font-semibold">STT</th>
+                    <th className="hidden w-14 px-5 py-3.5 font-semibold sm:table-cell">STT</th>
                     {isNotStarted ? (
                       <SortHeader
                         column={SORT_COLUMNS[0]}
@@ -563,7 +547,7 @@ export default function ExamResultsPage() {
                         key={attempt.id || attempt.studentId}
                         className="table-row bg-white"
                       >
-                        <td className="px-5 py-4 text-slate-500">
+                        <td className="hidden px-5 py-4 text-slate-500 sm:table-cell">
                           {(pagination.page - 1) * pagination.limit + index + 1}
                         </td>
                         <td className="px-4 py-4">
@@ -572,10 +556,10 @@ export default function ExamResultsPage() {
                         </td>
                         {isNotStarted ? null : (
                           <>
-                            <td className="px-4 py-4 text-slate-600">
+                            <td className="hidden px-4 py-4 text-slate-600 md:table-cell">
                               {rowNotStarted ? '—' : `#${attempt.attemptNumber}`}
                             </td>
-                            <td className="px-4 py-4">
+                            <td className="hidden px-4 py-4 md:table-cell">
                               {rowNotStarted ? (
                                 <span className="text-slate-400">—</span>
                               ) : (
@@ -608,7 +592,7 @@ export default function ExamResultsPage() {
                                   <button
                                     type="button"
                                     onClick={() => openAttemptDetail(attempt.id)}
-                                    className="focus-ring inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+                                    className="focus-ring inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
                                     title="Xem chi tiết bài làm"
                                     aria-label={`Xem chi tiết bài làm của ${attempt.student.fullName}`}
                                   >
@@ -617,7 +601,7 @@ export default function ExamResultsPage() {
                                   <button
                                     type="button"
                                     onClick={() => setDeleteTarget(attempt)}
-                                    className="focus-ring inline-flex h-8 w-8 items-center justify-center rounded-lg text-rose-500 transition hover:bg-rose-50 hover:text-rose-700"
+                                    className="focus-ring inline-flex h-9 w-9 items-center justify-center rounded-lg text-rose-500 transition hover:bg-rose-50 hover:text-rose-700"
                                     title="Xóa bài làm"
                                     aria-label={`Xóa bài làm của ${attempt.student.fullName}`}
                                   >
@@ -660,6 +644,13 @@ export default function ExamResultsPage() {
         description="Điểm của tất cả bài đã nộp (kể cả bài tự nộp) sẽ được tính lại theo đáp án và thang điểm hiện tại của đề. Lượt đang làm bài không bị ảnh hưởng."
         confirmLabel="Chấm lại"
         tone="primary"
+      />
+
+      <ScoreChartModal
+        open={chartOpen}
+        onClose={() => setChartOpen(false)}
+        stats={stats}
+        examTitle={data.exam?.title}
       />
 
       <ExamAttemptDetailModal

@@ -126,7 +126,9 @@ export default function ExamDetailPage() {
   const confirmConfig = {
     delete: {
       title: 'Xóa đề thi?',
-      description: 'Đề thi và toàn bộ câu hỏi sẽ bị xóa vĩnh viễn. Thao tác này không thể hoàn tác.',
+      description: exam.attemptCount
+        ? `Đề thi, toàn bộ câu hỏi và ${exam.attemptCount} lượt làm bài sẽ bị xóa vĩnh viễn. Thao tác này không thể hoàn tác.`
+        : 'Đề thi và toàn bộ câu hỏi sẽ bị xóa vĩnh viễn. Thao tác này không thể hoàn tác.',
       confirmLabel: 'Xóa đề thi',
       tone: 'danger',
     },
@@ -149,7 +151,7 @@ export default function ExamDetailPage() {
                   <FileText className="h-7 w-7" />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
+                  <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
                     Mã ca thi
                   </p>
                   <div className="mt-1 flex items-center gap-2">
@@ -175,7 +177,7 @@ export default function ExamDetailPage() {
 
             <dl className="mt-6 grid gap-x-6 gap-y-5 border-t border-slate-100 pt-5 sm:grid-cols-2">
               <div className="sm:col-span-2">
-                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
                   Lớp học
                 </dt>
                 <dd className="mt-2 flex flex-wrap gap-1.5">
@@ -203,7 +205,7 @@ export default function ExamDetailPage() {
                 </dd>
               </div>
               <div>
-                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
                   Môn học
                 </dt>
                 <dd className="mt-1.5 text-sm font-medium text-slate-800">
@@ -211,7 +213,7 @@ export default function ExamDetailPage() {
                 </dd>
               </div>
               <div>
-                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
                   Thời lượng
                 </dt>
                 <dd className="mt-1.5 text-sm font-medium text-slate-800">
@@ -219,7 +221,7 @@ export default function ExamDetailPage() {
                 </dd>
               </div>
               <div>
-                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
                   Số lượt làm tối đa
                 </dt>
                 <dd className="mt-1.5 text-sm font-medium text-slate-800">
@@ -227,7 +229,7 @@ export default function ExamDetailPage() {
                 </dd>
               </div>
               <div className="sm:col-span-2">
-                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
                   Thời gian thi
                 </dt>
                 <dd className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium text-slate-800">
@@ -238,7 +240,7 @@ export default function ExamDetailPage() {
               </div>
               {exam.description ? (
                 <div className="sm:col-span-2">
-                  <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">
+                  <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
                     Mô tả
                   </dt>
                   <dd className="mt-2 text-sm leading-6 text-slate-600">{exam.description}</dd>
@@ -336,10 +338,9 @@ export default function ExamDetailPage() {
         <aside className="order-first space-y-4 lg:order-none">
           <div className="surface p-4">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                 Thao tác
               </p>
-              <Badge variant={statusMeta.variant}>{statusMeta.label}</Badge>
             </div>
             <div className="mt-3 space-y-2">
               <Button
@@ -386,18 +387,16 @@ export default function ExamDetailPage() {
             </div>
           </div>
 
-          {exam.attemptCount === 0 ? (
-            <div className="surface p-3">
-              <Button
-                variant="ghost-danger"
-                icon={Trash2}
-                className="w-full justify-start"
-                onClick={() => setConfirmType('delete')}
-              >
-                Xóa đề thi
-              </Button>
-            </div>
-          ) : null}
+          <div className="surface p-3">
+            <Button
+              variant="ghost-danger"
+              icon={Trash2}
+              className="w-full justify-start"
+              onClick={() => setConfirmType('delete')}
+            >
+              Xóa đề thi
+            </Button>
+          </div>
         </aside>
       </div>
 

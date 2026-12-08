@@ -7,6 +7,7 @@ const {
   getClassStudentIds,
 } = require('./exam.classes');
 const { finalizeExpiredAttempts } = require('./attempt.service');
+const { numberAttempts } = require('./attempt-number');
 
 const STATUS_LABELS = {
   IN_PROGRESS: 'Đang làm',
@@ -63,7 +64,7 @@ async function buildExportBuffer(examId, teacherId, classId) {
   const classStudentIds = classId ? await getClassStudentIds(classId) : null;
   const classMap = new Map(classes.map((classroom) => [classroom.id, classroom]));
   await finalizeExpiredAttempts({ examId });
-  const attempts = await prisma.examAttempt.findMany({
+  const attempts = numberAttempts(await prisma.examAttempt.findMany({
     where: {
       examId,
       ...(classStudentIds ? { studentId: { in: classStudentIds } } : {}),
@@ -73,7 +74,7 @@ async function buildExportBuffer(examId, teacherId, classId) {
         select: { studentCode: true, fullName: true },
       },
     },
-  });
+  }));
   const studentIds = [...new Set(attempts.map((attempt) => attempt.studentId))];
   const enrollments = studentIds.length
     ? await prisma.enrollment.findMany({

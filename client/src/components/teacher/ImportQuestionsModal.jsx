@@ -194,9 +194,9 @@ export default function ImportQuestionsModal({
               rows={12}
               spellCheck={false}
               placeholder={`Dán nội dung câu hỏi tại đây...\n\n${QUESTION_IMPORT_TEMPLATE}`}
-              className="block h-[320px] w-full resize-y border-0 bg-white px-3 py-3 font-mono text-[13px] leading-6 text-slate-800 placeholder:text-slate-400 focus:outline-none sm:h-[400px]"
+              className="block h-[320px] w-full resize-y border-0 bg-white px-3 py-3 font-mono text-base leading-6 text-slate-800 placeholder:text-slate-400 focus:outline-none sm:h-[400px] sm:text-[13px]"
             />
-            <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/60 px-3 py-1.5 text-[11px] text-slate-400">
+            <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/60 px-3 py-1.5 text-xs text-slate-500">
               <span>{lineCount} dòng</span>
               <span>Kéo thả file vào khung này</span>
             </div>

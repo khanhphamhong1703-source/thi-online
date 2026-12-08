@@ -6,6 +6,7 @@ const {
   updateClassSchema,
   listClassesQuerySchema,
   classIdSchema,
+  moveClassSchema,
 } = require('./class.validation');
 
 const router = express.Router();
@@ -13,6 +14,11 @@ const router = express.Router();
 router.get('/', validate({ query: listClassesQuerySchema }), classController.listClasses);
 router.post('/', validate({ body: classBodySchema }), classController.createClass);
 router.get('/:id', validate({ params: classIdSchema }), classController.getClass);
+router.patch(
+  '/:id/move',
+  validate({ params: classIdSchema, body: moveClassSchema }),
+  classController.moveClass
+);
 router.patch(
   '/:id',
   validate({ params: classIdSchema, body: updateClassSchema }),

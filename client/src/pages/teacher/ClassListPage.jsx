@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Archive,
+  ArrowDown,
+  ArrowUp,
   BookOpen,
   Edit3,
   Eye,
@@ -34,6 +36,7 @@ export default function ClassListPage() {
   const [reloadKey, setReloadKey] = useState(0);
   const [archiveTarget, setArchiveTarget] = useState(null);
   const [archiving, setArchiving] = useState(false);
+  const [moving, setMoving] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -67,6 +70,28 @@ export default function ClassListPage() {
   const handleLimitChange = (nextLimit) => {
     setLimit(nextLimit);
     setPage(1);
+  };
+
+  const handleMove = async (classroom, direction, index) => {
+    if (moving) return;
+    setMoving({ id: classroom.id, direction });
+    try {
+      const { data: payload } = await classApi.move(classroom.id, direction);
+      toast.success(payload.message);
+      const crossesPage =
+        direction === 'up'
+          ? index === 0 && page > 1
+          : index === data.items.length - 1 && page < pagination.totalPages;
+      if (crossesPage) {
+        setPage((value) => (direction === 'up' ? value - 1 : value + 1));
+      } else {
+        setReloadKey((value) => value + 1);
+      }
+    } catch (apiError) {
+      toast.error(getErrorMessage(apiError, 'Không thể đổi thứ tự lớp học'));
+    } finally {
+      setMoving(null);
+    }
   };
 
   const handleArchive = async () => {
@@ -178,7 +203,13 @@ export default function ClassListPage() {
                   </tr>
                 </thead>
                 <tbody className={loading ? 'opacity-60' : ''}>
-                  {data.items.map((classroom, index) => (
+                  {data.items.map((classroom, index) => {
+                    const reorderLocked = Boolean(debouncedSearch) || Boolean(moving);
+                    const isFirst = pagination.page === 1 && index === 0;
+                    const isLast =
+                      pagination.page >= pagination.totalPages &&
+                      index === data.items.length - 1;
+                    return (
                     <tr key={classroom.id} className="table-row">
                       <td className="px-5 py-4 text-slate-500">
                         {(pagination.page - 1) * pagination.limit + index + 1}
@@ -211,16 +242,46 @@ export default function ClassListPage() {
                       <td className="px-4 py-4 text-slate-500">{formatDate(classroom.createdAt)}</td>
                       <td className="px-5 py-4">
                         <div className="flex items-center justify-end gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleMove(classroom, 'up', index)}
+                            disabled={reorderLocked || isFirst}
+                            className="focus-ring rounded-lg p-2.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 disabled:cursor-not-allowed disabled:text-slate-300 disabled:hover:bg-transparent"
+                            title={
+                              debouncedSearch
+                                ? 'Xóa tìm kiếm để sắp xếp lớp học'
+                                : isFirst
+                                  ? 'Lớp đã ở đầu danh sách'
+                                  : 'Đưa lên'
+                            }
+                          >
+                            <ArrowUp className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleMove(classroom, 'down', index)}
+                            disabled={reorderLocked || isLast}
+                            className="focus-ring rounded-lg p-2.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 disabled:cursor-not-allowed disabled:text-slate-300 disabled:hover:bg-transparent"
+                            title={
+                              debouncedSearch
+                                ? 'Xóa tìm kiếm để sắp xếp lớp học'
+                                : isLast
+                                  ? 'Lớp đã ở cuối danh sách'
+                                  : 'Đưa xuống'
+                            }
+                          >
+                            <ArrowDown className="h-4 w-4" />
+                          </button>
                           <Link
                             to={`/teacher/classes/${classroom.id}`}
-                            className="focus-ring rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+                            className="focus-ring rounded-lg p-2.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
                             title="Xem chi tiết"
                           >
                             <Eye className="h-4 w-4" />
                           </Link>
                           <Link
                             to={`/teacher/classes/${classroom.id}/edit`}
-                            className="focus-ring rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+                            className="focus-ring rounded-lg p-2.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
                             title="Chỉnh sửa"
                           >
                             <Edit3 className="h-4 w-4" />
@@ -228,7 +289,7 @@ export default function ClassListPage() {
                           <button
                             type="button"
                             onClick={() => setArchiveTarget(classroom)}
-                            className="focus-ring rounded-lg p-2 text-slate-500 transition hover:bg-rose-50 hover:text-rose-600"
+                            className="focus-ring rounded-lg p-2.5 text-slate-500 transition hover:bg-rose-50 hover:text-rose-600"
                             title="Lưu trữ lớp học"
                           >
                             <Archive className="h-4 w-4" />
@@ -236,7 +297,8 @@ export default function ClassListPage() {
                         </div>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

@@ -37,7 +37,7 @@ async function listClasses(teacherId, { page, limit, search }) {
     prisma.class.findMany({
       where,
       include: { _count: { select: { enrollments: true } } },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
       skip,
       take: safeLimit,
     }),
@@ -87,6 +87,43 @@ async function updateClass(classId, teacherId, payload) {
     data,
     include: { _count: { select: { enrollments: true } } },
   });
+}
+
+async function moveClass(classId, teacherId, direction) {
+  const existing = await assertClassOwner(classId, teacherId);
+  if (existing.isArchived) {
+    throw new ApiError(400, 'Lớp học đã được lưu trữ, không thể sắp xếp');
+  }
+
+  const classes = await prisma.class.findMany({
+    where: { teacherId, isArchived: false },
+    orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
+    select: { id: true, sortOrder: true },
+  });
+
+  const index = classes.findIndex((item) => item.id === classId);
+  const targetIndex = direction === 'up' ? index - 1 : index + 1;
+  if (targetIndex < 0) {
+    throw new ApiError(400, 'Lớp học đã ở vị trí đầu tiên');
+  }
+  if (targetIndex >= classes.length) {
+    throw new ApiError(400, 'Lớp học đã ở vị trí cuối cùng');
+  }
+
+  const ordered = [...classes];
+  const [moved] = ordered.splice(index, 1);
+  ordered.splice(targetIndex, 0, moved);
+
+  await Promise.all(
+    ordered
+      .map((item, position) => ({ item, position }))
+      .filter(({ item, position }) => item.sortOrder !== position)
+      .map(({ item, position }) =>
+        prisma.class.update({ where: { id: item.id }, data: { sortOrder: position } })
+      )
+  );
+
+  return { id: moved.id, sortOrder: targetIndex };
 }
 
 async function archiveClass(classId, teacherId) {
@@ -141,6 +178,7 @@ module.exports = {
   getClass,
   createClass,
   updateClass,
+  moveClass,
   archiveClass,
   getTeacherDashboard,
 };

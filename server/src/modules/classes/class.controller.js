@@ -74,9 +74,18 @@ const archiveClass = asyncHandler(async (req, res) => {
   });
 });
 
+const moveClass = asyncHandler(async (req, res) => {
+  const data = await classService.moveClass(req.params.id, req.user.id, req.body.direction);
+  res.json({
+    success: true,
+    message: req.body.direction === 'up' ? 'Đã đưa lớp học lên trên' : 'Đã đưa lớp học xuống dưới',
+    data,
+  });
+});
+
 const dashboard = asyncHandler(async (req, res) => {
   const data = await classService.getTeacherDashboard(req.user.id);
   res.json({ success: true, data });
 });
 
-module.exports = { listClasses, getClass, createClass, updateClass, archiveClass, dashboard };
+module.exports = { listClasses, getClass, createClass, updateClass, moveClass, archiveClass, dashboard };

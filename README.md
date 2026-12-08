@@ -375,6 +375,18 @@ npm run db:push
 npm run seed
 ```
 
+Khi cập nhật phần quản lý lượt thi, chạy `npm run db:push` và
+`npm run prisma:generate` trong `server/`, sau đó khởi động lại backend.
+Schema mới bỏ trường `ExamAttempt.attemptNumber` và khóa duy nhất tương ứng;
+số lượt được tính theo thời gian bắt đầu và ID của những bài còn lại.
+Xóa bài làm sẽ trả lại lượt và đánh số lại khi xem kết quả hoặc xuất Excel.
+Bản sao lưu cũ vẫn nhập được; giá trị `attemptNumber` cũ được bỏ qua.
+
+Chạy `npm run test:integration` trong `server/` để kiểm tra lượt thi, lưu/nộp
+đồng thời và chốt hơn 200 bài quá hạn. Bộ kiểm thử dùng MongoDB từ cấu hình
+nhưng tạo database riêng có tiền tố `viexam_regression_`, rồi xóa database đó
+khi kết thúc; MongoDB cần hỗ trợ transaction (replica set).
+
 Hoặc thao tác trong `server/`:
 
 ```bash

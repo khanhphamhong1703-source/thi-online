@@ -2,6 +2,8 @@ const jwt = require('jsonwebtoken');
 const prisma = require('../../config/prisma');
 const env = require('../../config/env');
 const ApiError = require('../../utils/ApiError');
+const { withTransactionRetry } = require('../../utils/transaction');
+const { getAttemptNumber } = require('./attempt-number');
 const { getPagination, paginationMeta } = require('../../utils/pagination');
 const {
   ATTEMPT_STATUS,
@@ -140,8 +142,8 @@ async function getPublicExam(examId) {
   return summary;
 }
 
-async function findEnrollmentWithActiveClass(studentId, classIds) {
-  const enrollments = await prisma.enrollment.findMany({
+async function findEnrollmentWithActiveClass(studentId, classIds, db = prisma) {
+  const enrollments = await db.enrollment.findMany({
     where: { studentId, classId: { in: classIds } },
     include: { class: { select: publicClassSelect } },
   });
@@ -183,7 +185,7 @@ async function lookupExamStudent({ accessCode, studentCode }) {
 
   const attempts = await prisma.examAttempt.findMany({
     where: { examId: exam.id, studentId: student.id },
-    select: { status: true, attemptNumber: true },
+    select: { status: true },
   });
   const inProgress = attempts.find(
     (attempt) => attempt.status === ATTEMPT_STATUS.IN_PROGRESS
@@ -375,26 +377,37 @@ function buildResultView(attempt) {
   };
 }
 
-async function getAttemptContext(attemptId) {
-  const attempt = await prisma.examAttempt.findUnique({
+async function getAttemptContext(attemptId, db = prisma) {
+  const attempt = await db.examAttempt.findUnique({
     where: { id: attemptId },
     include: attemptInclude,
   });
   if (!attempt) {
     throw new ApiError(404, 'Không tìm thấy phiên làm bài');
   }
-  return attempt;
+  return { ...attempt, attemptNumber: await getAttemptNumber(attempt, db) };
 }
 
-async function finalizeAttempt(attempt, answers, autoSubmitted = false) {
-  if (!['IN_PROGRESS'].includes(attempt.status)) {
+async function finalizeAttempt(attemptId, answers) {
+  return withTransactionRetry(async (transaction) => {
+    const attempt = await getAttemptContext(attemptId, transaction);
+    return finalizeAttemptInTransaction(transaction, attempt, answers);
+  });
+}
+
+async function finalizeAttemptInTransaction(transaction, attempt, answers) {
+  if (attempt.status !== ATTEMPT_STATUS.IN_PROGRESS) {
     return attempt;
   }
 
   const questions = Array.isArray(attempt.questionSnapshot)
     ? attempt.questionSnapshot
     : attempt.exam.questions;
-  const safeAnswers = sanitizeAnswers(answers ?? attempt.answers, questions);
+  const autoSubmitted = attemptExpired(attempt);
+  const safeAnswers = sanitizeAnswers(
+    autoSubmitted ? attempt.answers : answers ?? attempt.answers,
+    questions
+  );
   const answerMap = new Map(safeAnswers.map((answer) => [answer.questionId, answer]));
   const trueFalseScores = normalizeTrueFalseScores(
     attempt.trueFalseScoresSnapshot ?? attempt.exam.trueFalseScores
@@ -412,27 +425,32 @@ async function finalizeAttempt(attempt, answers, autoSubmitted = false) {
     }
   }
 
-  const result = await prisma.examAttempt.updateMany({
-    where: { id: attempt.id, status: ATTEMPT_STATUS.IN_PROGRESS },
+  const writeTime = new Date();
+  // If grading crossed the deadline, discard the incoming answers and grade the
+  // stored draft instead. Concurrent draft writes cause a transaction retry.
+  if (!autoSubmitted && attemptExpired(attempt, writeTime)) {
+    return finalizeAttemptInTransaction(transaction, attempt);
+  }
+  const result = await transaction.examAttempt.updateMany({
+    where: {
+      id: attempt.id,
+      status: ATTEMPT_STATUS.IN_PROGRESS,
+      ...(!autoSubmitted ? { expiresAt: { gt: writeTime } } : {}),
+    },
     data: {
       answers: safeAnswers,
       status: autoSubmitted ? ATTEMPT_STATUS.AUTO_SUBMITTED : ATTEMPT_STATUS.SUBMITTED,
       score: roundScore(score),
       maxScore: roundScore(maxScore),
       correctCount,
-      submittedAt: new Date(),
+      submittedAt: writeTime,
     },
   });
-  if (!result.count) {
-    return prisma.examAttempt.findUnique({
-      where: { id: attempt.id },
-      include: attemptInclude,
-    });
+  const current = await getAttemptContext(attempt.id, transaction);
+  if (!result.count && current.status === ATTEMPT_STATUS.IN_PROGRESS) {
+    return finalizeAttemptInTransaction(transaction, current);
   }
-  return prisma.examAttempt.findUnique({
-    where: { id: attempt.id },
-    include: attemptInclude,
-  });
+  return current;
 }
 
 function attemptExpired(attempt, now = new Date()) {
@@ -442,24 +460,35 @@ function attemptExpired(attempt, now = new Date()) {
   );
 }
 
-async function finalizeExpiredAttempts({ examId, limit = 200 } = {}) {
-  const expired = await prisma.examAttempt.findMany({
-    where: {
-      status: ATTEMPT_STATUS.IN_PROGRESS,
-      expiresAt: { lte: new Date() },
-      ...(examId ? { examId } : {}),
-    },
-    orderBy: { expiresAt: 'asc' },
-    take: limit,
-    include: attemptInclude,
-  });
-
+async function finalizeExpiredAttempts({ examId } = {}) {
+  const cutoff = new Date();
   let finalized = 0;
-  for (const attempt of expired) {
-    await finalizeAttempt(attempt, attempt.answers, true);
-    finalized += 1;
+  // Bound memory per batch, but drain every expired attempt before returning.
+  for (;;) {
+    const expired = await prisma.examAttempt.findMany({
+      where: {
+        status: ATTEMPT_STATUS.IN_PROGRESS,
+        OR: [
+          { expiresAt: { lte: cutoff } },
+          { exam: { is: { closeAt: { lte: cutoff } } } },
+        ],
+        ...(examId ? { examId } : {}),
+      },
+      orderBy: [{ expiresAt: 'asc' }, { id: 'asc' }],
+      take: 200,
+      select: { id: true },
+    });
+    if (!expired.length) return finalized;
+    for (const attempt of expired) {
+      try {
+        await finalizeAttempt(attempt.id);
+        finalized += 1;
+      } catch (error) {
+        // A teacher may delete an attempt while this batch is being processed.
+        if (error.statusCode !== 404) throw error;
+      }
+    }
   }
-  return finalized;
 }
 
 async function regradeExamAttempts(examId) {
@@ -530,7 +559,7 @@ async function regradeExamAttempts(examId) {
 async function getAttemptForStudent(attemptId) {
   let attempt = await getAttemptContext(attemptId);
   if (attempt.status === ATTEMPT_STATUS.IN_PROGRESS && attemptExpired(attempt)) {
-    attempt = await finalizeAttempt(attempt, attempt.answers, true);
+    attempt = await finalizeAttempt(attempt.id);
   }
 
   if (attempt.status === ATTEMPT_STATUS.IN_PROGRESS) {
@@ -539,8 +568,22 @@ async function getAttemptForStudent(attemptId) {
   return buildResultView(attempt);
 }
 
-async function startAttempt(examId, { studentCode, accessCode }) {
-  const exam = await prisma.exam.findFirst({
+async function finalizeOrResumeAttempt(transaction, attempt) {
+  return attemptExpired(attempt)
+    ? finalizeAttemptInTransaction(transaction, attempt)
+    : attempt;
+}
+
+async function startAttempt(examId, identity) {
+  const created = await withTransactionRetry((transaction) =>
+    startAttemptInTransaction(transaction, examId, identity)
+  );
+  const view = await getAttemptForStudent(created.id);
+  return { token: signAttemptToken(created.id), ...view };
+}
+
+async function startAttemptInTransaction(transaction, examId, { studentCode, accessCode }) {
+  const exam = await transaction.exam.findFirst({
     where: { id: examId },
     include: {
       class: { select: publicClassSelect },
@@ -565,7 +608,7 @@ async function startAttempt(examId, { studentCode, accessCode }) {
   }
 
   const normalizedStudentCode = studentCode.trim().toUpperCase();
-  const student = await prisma.student.findUnique({
+  const student = await transaction.student.findUnique({
     where: { studentCode: normalizedStudentCode },
   });
   if (!student) {
@@ -575,7 +618,8 @@ async function startAttempt(examId, { studentCode, accessCode }) {
   const examClassIds = getExamClassIds(exam);
   const { enrollment, hasArchived } = await findEnrollmentWithActiveClass(
     student.id,
-    examClassIds
+    examClassIds,
+    transaction
   );
   if (!enrollment) {
     throw new ApiError(
@@ -584,9 +628,15 @@ async function startAttempt(examId, { studentCode, accessCode }) {
     );
   }
 
-  let attempts = await prisma.examAttempt.findMany({
+  // Serialize starts for the same student across tabs and server instances.
+  // A conflicting transaction retries and then resumes the already-created attempt.
+  await transaction.student.update({
+    where: { id: student.id },
+    data: { updatedAt: new Date() },
+  });
+  const attempts = await transaction.examAttempt.findMany({
     where: { examId, studentId: student.id },
-    orderBy: { attemptNumber: 'desc' },
+    orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
     include: attemptInclude,
   });
 
@@ -595,17 +645,7 @@ async function startAttempt(examId, { studentCode, accessCode }) {
   );
 
   if (inProgress) {
-    if (!attemptExpired(inProgress, now)) {
-      return {
-        token: signAttemptToken(inProgress.id),
-        ...buildTakingView(inProgress),
-      };
-    }
-    const finalized = await finalizeAttempt(inProgress, inProgress.answers, true);
-    return {
-      token: signAttemptToken(finalized.id),
-      ...buildResultView(finalized),
-    };
+    return finalizeOrResumeAttempt(transaction, inProgress);
   }
 
   if (exam.maxAttempts > 0 && attempts.length >= exam.maxAttempts) {
@@ -640,86 +680,70 @@ async function startAttempt(examId, { studentCode, accessCode }) {
       )
     : orderedQuestions.map((question) => question.id);
 
-  let attempt;
-  try {
-    attempt = await prisma.examAttempt.create({
-      data: {
-        examId,
-        studentId: student.id,
-        attemptNumber: attempts.length + 1,
-        status: ATTEMPT_STATUS.IN_PROGRESS,
-        answers: [],
-        questionOrder,
-        optionOrders: buildOptionOrders(exam),
-        questionSnapshot: exam.questions.map((question) => ({
-          id: question.id,
-          content: question.content,
-          section: question.section,
-          options: question.options,
-          correctOption: question.correctOption,
-          statements: normalizeStatements(question.statements),
-          correctText: question.correctText || '',
-          points: question.points,
-          order: question.order,
-        })),
-        trueFalseScoresSnapshot: normalizeTrueFalseScores(exam.trueFalseScores),
-        expiresAt,
-      },
-      include: attemptInclude,
-    });
-  } catch (error) {
-    if (error.code === 'P2002') {
-      const existing = await prisma.examAttempt.findFirst({
-        where: { examId, studentId: student.id, status: ATTEMPT_STATUS.IN_PROGRESS },
-        include: attemptInclude,
-      });
-      if (existing) {
-        return { token: signAttemptToken(existing.id), ...buildTakingView(existing) };
-      }
-    }
-    throw error;
-  }
-
-  return {
-    token: signAttemptToken(attempt.id),
-    ...buildTakingView(attempt),
-  };
+  return transaction.examAttempt.create({
+    data: {
+      examId,
+      studentId: student.id,
+      status: ATTEMPT_STATUS.IN_PROGRESS,
+      answers: [],
+      questionOrder,
+      optionOrders: buildOptionOrders(exam),
+      questionSnapshot: exam.questions.map((question) => ({
+        id: question.id,
+        content: question.content,
+        section: question.section,
+        options: question.options,
+        correctOption: question.correctOption,
+        statements: normalizeStatements(question.statements),
+        correctText: question.correctText || '',
+        points: question.points,
+        order: question.order,
+      })),
+      trueFalseScoresSnapshot: normalizeTrueFalseScores(exam.trueFalseScores),
+      expiresAt,
+    },
+    include: attemptInclude,
+  });
 }
 
 async function saveAttemptAnswers(attemptId, answers) {
-  let attempt = await getAttemptContext(attemptId);
-  if (attempt.status !== ATTEMPT_STATUS.IN_PROGRESS) {
-    return { alreadySubmitted: true, ...buildResultView(attempt) };
-  }
-  if (attemptExpired(attempt)) {
-    attempt = await finalizeAttempt(attempt, attempt.answers, true);
-    return { autoSubmitted: true, ...buildResultView(attempt) };
-  }
-
-  const safeAnswers = sanitizeAnswers(answers, attempt.exam.questions);
-  await prisma.examAttempt.update({
-    where: { id: attemptId },
-    data: { answers: safeAnswers },
+  return withTransactionRetry(async (transaction) => {
+    const attempt = await getAttemptContext(attemptId, transaction);
+    if (attempt.status !== ATTEMPT_STATUS.IN_PROGRESS) {
+      return { alreadySubmitted: true, ...buildResultView(attempt) };
+    }
+    const questions = Array.isArray(attempt.questionSnapshot)
+      ? attempt.questionSnapshot
+      : attempt.exam.questions;
+    const safeAnswers = sanitizeAnswers(answers, questions);
+    const writeTime = new Date();
+    if (attemptExpired(attempt, writeTime)) {
+      const finalized = await finalizeAttemptInTransaction(transaction, attempt);
+      return { autoSubmitted: true, ...buildResultView(finalized) };
+    }
+    const result = await transaction.examAttempt.updateMany({
+      where: {
+        id: attemptId,
+        status: ATTEMPT_STATUS.IN_PROGRESS,
+        expiresAt: { gt: writeTime },
+      },
+      data: { answers: safeAnswers },
+    });
+    if (!result.count) {
+      const current = await getAttemptContext(attemptId, transaction);
+      const finalized = await finalizeAttemptInTransaction(transaction, current);
+      return { alreadySubmitted: true, ...buildResultView(finalized) };
+    }
+    return {
+      savedAt: writeTime.toISOString(),
+      serverTime: new Date().toISOString(),
+      answers: safeAnswers,
+    };
   });
-
-  return {
-    savedAt: new Date().toISOString(),
-    serverTime: new Date().toISOString(),
-    answers: safeAnswers,
-  };
 }
 
 async function submitAttempt(attemptId, answers) {
-  let attempt = await getAttemptContext(attemptId);
-  if (attempt.status !== ATTEMPT_STATUS.IN_PROGRESS) {
-    return buildResultView(attempt);
-  }
-
-  const autoSubmitted = attemptExpired(attempt);
-  // Quá hạn thì chỉ chấm phần đã kịp lưu, không nhận đáp án gửi thêm sau giờ.
-  const finalAnswers = autoSubmitted ? attempt.answers : answers ?? attempt.answers;
-  attempt = await finalizeAttempt(attempt, finalAnswers, autoSubmitted);
-  return buildResultView(attempt);
+  return buildResultView(await finalizeAttempt(attemptId, answers));
 }
 
 async function recordAttemptExit(attemptId) {

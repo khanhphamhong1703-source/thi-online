@@ -107,15 +107,6 @@ export default function StudentDetailPage() {
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 pb-1">
-                  {classId ? (
-                    <Button
-                      variant="ghost-danger"
-                      icon={Trash2}
-                      onClick={() => setRemoveOpen(true)}
-                    >
-                      Xóa khỏi lớp
-                    </Button>
-                  ) : null}
                   <Button
                     variant="secondary"
                     icon={Edit3}
@@ -132,7 +123,7 @@ export default function StudentDetailPage() {
 
               <dl className="mt-6 grid gap-4 border-t border-slate-100 pt-5 sm:grid-cols-2">
                 <div>
-                  <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">
+                  <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
                     Ngày sinh
                   </dt>
                   <dd className="mt-1.5 flex items-center gap-2 text-sm text-slate-700">
@@ -141,7 +132,7 @@ export default function StudentDetailPage() {
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">
+                  <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
                     Số điện thoại
                   </dt>
                   <dd className="mt-1.5 flex items-center gap-2 text-sm text-slate-700">
@@ -150,7 +141,7 @@ export default function StudentDetailPage() {
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">
+                  <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
                     Email
                   </dt>
                   <dd className="mt-1.5 flex items-center gap-2 text-sm text-slate-700">
@@ -165,7 +156,7 @@ export default function StudentDetailPage() {
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">
+                  <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
                     Ngày tạo hồ sơ
                   </dt>
                   <dd className="mt-1.5 text-sm text-slate-700">
@@ -259,7 +250,7 @@ export default function StudentDetailPage() {
               <UserRound className="h-4 w-4 text-slate-400" />
               {student.studentCode}
             </div>
-            <p className="mt-2 text-xs leading-5 text-slate-400">
+            <p className="mt-2 text-xs leading-5 text-slate-500">
               Mã học sinh là duy nhất và không thể trùng giữa các hồ sơ.
             </p>
           </div>

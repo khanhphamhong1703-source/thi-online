@@ -208,7 +208,12 @@ export default function ExamListPage() {
                           <p className="flex items-center gap-1.5 text-xs text-slate-500">
                             <Clock3 className="h-3.5 w-3.5" /> {exam.durationMinutes} phút
                           </p>
-                          <p className="mt-1 text-xs text-slate-500">{formatDateTime(exam.openAt)}</p>
+                          <p className="mt-1 text-xs text-slate-500">
+                            Mở: {formatDateTime(exam.openAt)}
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            Đóng: {exam.closeAt ? formatDateTime(exam.closeAt) : 'Không giới hạn'}
+                          </p>
                         </td>
                         <td className="px-4 py-4 text-slate-600">
                           {exam.questionCount} câu · {exam.totalPoints} điểm
@@ -223,28 +228,28 @@ export default function ExamListPage() {
                           <div className="flex items-center justify-end gap-1">
                             <Link
                               to={`/teacher/exams/${exam.id}`}
-                              className="focus-ring rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+                              className="focus-ring rounded-lg p-2.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
                               title="Xem chi tiết"
                             >
                               <Eye className="h-4 w-4" />
                             </Link>
                             <Link
                               to={`/teacher/exams/${exam.id}/edit`}
-                              className="focus-ring rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+                              className="focus-ring rounded-lg p-2.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
                               title="Cấu hình đề thi"
                             >
                               <Settings2 className="h-4 w-4" />
                             </Link>
                             <Link
                               to={`/teacher/exams/${exam.id}/questions`}
-                              className="focus-ring rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+                              className="focus-ring rounded-lg p-2.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
                               title="Sửa câu hỏi"
                             >
                               <ListChecks className="h-4 w-4" />
                             </Link>
                             <Link
                               to={`/teacher/exams/${exam.id}/results`}
-                              className="focus-ring rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+                              className="focus-ring rounded-lg p-2.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
                               title="Xem kết quả"
                             >
                               <BarChart3 className="h-4 w-4" />

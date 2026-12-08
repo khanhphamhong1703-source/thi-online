@@ -305,14 +305,14 @@ export default function StudentListPage() {
                         <div className="flex items-center justify-end gap-1">
                           <Link
                             to={`/teacher/students/${student.id}?classId=${classId}`}
-                            className="focus-ring rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+                            className="focus-ring rounded-lg p-2.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
                             title="Xem chi tiết"
                           >
                             <Eye className="h-4 w-4" />
                           </Link>
                           <Link
                             to={`/teacher/students/${student.id}/edit?classId=${classId}`}
-                            className="focus-ring rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+                            className="focus-ring rounded-lg p-2.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
                             title="Chỉnh sửa"
                           >
                             <Edit3 className="h-4 w-4" />
@@ -320,7 +320,7 @@ export default function StudentListPage() {
                           <button
                             type="button"
                             onClick={() => setRemoveTarget(student)}
-                            className="focus-ring rounded-lg p-2 text-slate-500 transition hover:bg-rose-50 hover:text-rose-600"
+                            className="focus-ring rounded-lg p-2.5 text-slate-500 transition hover:bg-rose-50 hover:text-rose-600"
                             title="Xóa khỏi lớp"
                           >
                             <Trash2 className="h-4 w-4" />

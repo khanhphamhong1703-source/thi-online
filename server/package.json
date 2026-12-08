@@ -5,6 +5,7 @@
   "description": "API quản lý giáo viên, lớp học và học sinh",
   "main": "src/server.js",
   "scripts": {
+    "test:integration": "node --test test/*.integration.test.js",
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
     "prisma:generate": "prisma generate",

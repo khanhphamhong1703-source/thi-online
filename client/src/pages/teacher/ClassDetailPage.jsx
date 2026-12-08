@@ -125,14 +125,14 @@ export default function ClassDetailPage() {
 
           <dl className="mt-5 grid gap-5 sm:grid-cols-2">
             <div>
-              <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Năm học</dt>
+              <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">Năm học</dt>
               <dd className="mt-1.5 flex items-center gap-2 text-sm font-medium text-slate-800">
                 <CalendarDays className="h-4 w-4 text-slate-400" />{' '}
                 {classroom.schoolYear || 'Chưa cập nhật'}
               </dd>
             </div>
             <div>
-              <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">
+              <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
                 Số lượng học sinh
               </dt>
               <dd className="mt-1.5 flex items-center gap-2 text-sm font-medium text-slate-800">
@@ -140,7 +140,7 @@ export default function ClassDetailPage() {
               </dd>
             </div>
             <div>
-              <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">
+              <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
                 Ngày tạo
               </dt>
               <dd className="mt-1.5 text-sm font-medium text-slate-800">
@@ -150,7 +150,7 @@ export default function ClassDetailPage() {
           </dl>
 
           <div className="mt-6 border-t border-slate-100 pt-5">
-            <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Mô tả</p>
+            <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Mô tả</p>
             <p className="mt-2 text-sm leading-6 text-slate-600">
               {classroom.description || 'Lớp học chưa có mô tả.'}
             </p>

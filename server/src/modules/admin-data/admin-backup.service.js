@@ -102,7 +102,6 @@ const questionSchema = z.object({
 
 const attemptSchema = z.object({
   id: objectId,
-  attemptNumber: z.number().int().positive(),
   status: z.enum(['IN_PROGRESS', 'SUBMITTED', 'AUTO_SUBMITTED']),
   answers: z.any().nullable().optional(),
   questionOrder: z.array(z.string().min(1)),
@@ -193,11 +192,6 @@ function validateRelations(data) {
   ensureUnique(data.exams, (record) => record.accessCode, 'mã ca thi');
   ensureUnique(data.questions, (record) => record.id, 'ID câu hỏi');
   ensureUnique(data.examAttempts, (record) => record.id, 'ID lượt thi');
-  ensureUnique(
-    data.examAttempts,
-    (record) => `${record.examId}:${record.studentId}:${record.attemptNumber}`,
-    'lượt thi của học sinh'
-  );
 
   for (const classroom of data.classes) {
     ensureReference(userIds, classroom.teacherId, 'giáo viên của lớp');

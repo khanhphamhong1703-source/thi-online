@@ -41,28 +41,28 @@ export default function ProfilePage() {
 
             <div className="mt-6 grid gap-4 border-t border-slate-100 pt-5 sm:grid-cols-2">
               <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Username</p>
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Username</p>
                 <p className="mt-1.5 flex items-center gap-2 text-sm text-slate-700">
                   <AtSign className="h-4 w-4 text-slate-400" />
                   {user?.username}
                 </p>
               </div>
               <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Vai trò</p>
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Vai trò</p>
                 <p className="mt-1.5 flex items-center gap-2 text-sm text-slate-700">
                   <UserRound className="h-4 w-4 text-slate-400" />
                   Giáo viên
                 </p>
               </div>
               <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Email</p>
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Email</p>
                 <p className="mt-1.5 flex items-center gap-2 text-sm text-slate-700">
                   <Mail className="h-4 w-4 text-slate-400" />
                   {user?.email || 'Chưa cập nhật'}
                 </p>
               </div>
               <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
                   Số điện thoại
                 </p>
                 <p className="mt-1.5 flex items-center gap-2 text-sm text-slate-700">
@@ -71,7 +71,7 @@ export default function ProfilePage() {
                 </p>
               </div>
               <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
                   Ngày tạo tài khoản
                 </p>
                 <p className="mt-1.5 flex items-center gap-2 text-sm text-slate-700">

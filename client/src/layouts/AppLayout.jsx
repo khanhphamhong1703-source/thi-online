@@ -140,7 +140,7 @@ export default function AppLayout({ role }) {
         <button
           type="button"
           onClick={() => setMobileOpen(false)}
-          className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white lg:hidden"
+          className="rounded-lg p-2 text-slate-400 hover:bg-white/10 hover:text-white lg:hidden"
           aria-label="Đóng menu"
         >
           <X className="h-5 w-5" />
@@ -148,7 +148,7 @@ export default function AppLayout({ role }) {
       </div>
 
       <div className="px-3 pb-2 pt-5">
-        <p className="px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">
+        <p className="px-3 text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">
           {role === 'ADMIN' ? 'Quản trị hệ thống' : 'Không gian giáo viên'}
         </p>
       </div>
@@ -186,13 +186,13 @@ export default function AppLayout({ role }) {
           </div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold text-white">{user?.fullName}</p>
-            <p className="truncate text-xs text-slate-500">@{user?.username}</p>
+            <p className="truncate text-xs text-slate-400">@{user?.username}</p>
           </div>
           <button
             type="button"
             onClick={handleLogout}
             disabled={loggingOut}
-            className="rounded-lg p-1.5 text-slate-500 transition hover:bg-white/10 hover:text-white disabled:opacity-50"
+            className="rounded-lg p-2.5 text-slate-500 transition hover:bg-white/10 hover:text-white disabled:opacity-50"
             title="Đăng xuất"
             aria-label="Đăng xuất"
           >
