@@ -31,6 +31,17 @@ function PreviewQuestion({ question, index, total }) {
         <MathText value={question.content} />
       </h3>
 
+      {question.imageUrl ? (
+        <div className="mt-4 overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+          <img
+            src={question.imageUrl}
+            alt="Hình minh họa cho câu hỏi"
+            className="mx-auto max-h-[420px] w-auto max-w-full object-contain"
+            loading="lazy"
+          />
+        </div>
+      ) : null}
+
       {section === 'I' ? (
         <div className="mt-4 space-y-2.5">
           {options.map((option, optionIndex) => (

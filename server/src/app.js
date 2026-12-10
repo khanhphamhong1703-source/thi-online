@@ -4,6 +4,7 @@ const cors = require('cors');
 const cookieParser = require('cookie-parser');
 const morgan = require('morgan');
 const env = require('./config/env');
+const { UPLOAD_ROOT, ensureUploadDirs } = require('./config/uploads');
 const { isAllowedOrigin } = require('./config/origins');
 const ApiError = require('./utils/ApiError');
 const originGuard = require('./middlewares/originGuard');
@@ -57,6 +58,17 @@ if (env.NODE_ENV !== 'test') {
 app.get('/api/health', (_req, res) => {
   res.json({ success: true, message: 'API đang hoạt động', time: new Date().toISOString() });
 });
+
+ensureUploadDirs();
+app.use(
+  '/api/uploads',
+  express.static(UPLOAD_ROOT, {
+    index: false,
+    fallthrough: true,
+    maxAge: '365d',
+    immutable: true,
+  })
+);
 
 app.use('/api/auth', authRoutes);
 app.use('/api/admin/sessions', authenticate, requireRole('ADMIN'), sessionRoutes);

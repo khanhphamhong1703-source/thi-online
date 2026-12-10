@@ -41,6 +41,7 @@ export function blankQuestion(section = 'I') {
     clientId: makeClientId(),
     section,
     content: '',
+    imageUrl: '',
     options: section === 'I' ? ['', '', '', ''] : [],
     correctOption: 0,
     statements: section === 'II' ? blankStatements() : [],
@@ -70,6 +71,7 @@ export function draftFromExamQuestion(question) {
     remoteId: question.id,
     section: SECTIONS.includes(question.section) ? question.section : 'I',
     content: question.content || '',
+    imageUrl: question.imageUrl || '',
     options:
       question.section === 'I'
         ? [...(question.options || []), '', '', '', ''].slice(0, 4)
@@ -112,6 +114,7 @@ export function toQuestionPayload(question, scoreValues) {
     id: question.remoteId || undefined,
     section: question.section,
     content: question.content.trim(),
+    imageUrl: (question.imageUrl || '').trim(),
     points: question.section === 'II' ? scoreValues[3] : Number(question.points),
   };
   if (question.section === 'I') {

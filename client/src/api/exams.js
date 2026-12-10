@@ -10,6 +10,11 @@ export const examApi = {
     formData.append('file', file);
     return api.post('/exams/import-text', formData);
   },
+  uploadImage: (file) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return api.post('/exams/images', formData);
+  },
   regrade: (id) => api.post(`/exams/${id}/regrade`),
   remove: (id) => api.delete(`/exams/${id}`),
   results: (id, params) => api.get(`/exams/${id}/attempts`, { params }),

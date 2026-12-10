@@ -1,6 +1,6 @@
 const express = require('express');
 const validate = require('../../middlewares/validate');
-const { uploadDocument } = require('../../middlewares/upload');
+const { uploadDocument, uploadImage } = require('../../middlewares/upload');
 const examController = require('./exam.controller');
 const {
   createExamSchema,
@@ -17,6 +17,7 @@ const router = express.Router();
 router.get('/', validate({ query: listExamsQuerySchema }), examController.listExams);
 router.post('/', validate({ body: createExamSchema }), examController.createExam);
 router.post('/import-text', uploadDocument, examController.importText);
+router.post('/images', uploadImage, examController.uploadQuestionImage);
 router.get('/:id', validate({ params: examIdSchema }), examController.getExam);
 router.patch(
   '/:id',

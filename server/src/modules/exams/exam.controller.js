@@ -1,6 +1,7 @@
 const asyncHandler = require('../../utils/asyncHandler');
 const examService = require('./exam.service');
 const { extractDocumentText } = require('./exam-import.service');
+const { saveQuestionImage } = require('./exam-image.service');
 const examResultExcel = require('./exam-result.excel');
 const { recordActivity, examLogData } = require('../activity/activity.service');
 
@@ -165,6 +166,11 @@ const importText = asyncHandler(async (req, res) => {
   res.json({ success: true, data });
 });
 
+const uploadQuestionImage = asyncHandler(async (req, res) => {
+  const data = await saveQuestionImage(req.file);
+  res.status(201).json({ success: true, message: 'Tải ảnh lên thành công', data });
+});
+
 module.exports = {
   listExams,
   getExam,
@@ -177,4 +183,5 @@ module.exports = {
   deleteAttempt,
   exportResults,
   importText,
+  uploadQuestionImage,
 };

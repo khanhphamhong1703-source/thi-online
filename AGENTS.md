@@ -39,3 +39,4 @@ Sản phẩm là hệ thống thi trực tuyến: `/` là cổng tra cứu ca th
 - Import câu hỏi hỗ trợ `.docx`/`.txt` qua `/api/exams/import-text`; backend chỉ trích xuất văn bản, parser ở client nhận diện `Phần I` (A–D + đáp án đúng), `Phần II` (4 ý a–d + `Đáp án: Đ, S, Đ, S`) và `Phần III` (`Đáp án:` ngắn); preview và chỉ thêm câu hợp lệ.
 - Giữ validation backend bằng Zod và xử lý lỗi tập trung.
 - Frontend dùng toast cho kết quả thao tác, loading/empty state cho danh sách, confirm dialog cho hành động nguy hiểm.
+- Ảnh minh họa câu hỏi lưu ở `Question.imageUrl`, chỉ nhận đường dẫn `/api/uploads/questions/<32 ký tự hex>.(jpg|png|webp)` do `POST /api/exams/images` trả về (giáo viên, tối đa 8 MB, kiểm tra magic bytes). File nằm trong `server/uploads/questions`, phục vụ tĩnh qua `/api/uploads` và gắn volume `uploads_data` trong Docker; client nén ảnh trước khi tải lên. Ảnh không nằm trong bản sao lưu JSON.

@@ -133,6 +133,7 @@ model Question {
   correctOption Int
   statements    Json?
   correctText   String?
+  imageUrl      String?
   points        Float    @default(1)
   section       String   @default("I")
   order         Int      @default(0)

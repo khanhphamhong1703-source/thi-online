@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   ChevronDown,
   FileUp,
+  ImagePlus,
   ListChecks,
   Plus,
   Save,
@@ -26,6 +27,7 @@ import {
   toDateTimeLocalValue,
 } from '../../utils/exam';
 import { SHORT_ANSWER_PATTERNS, distributeShortAnswer } from '../../utils/shortAnswer';
+import { isSupportedImage, prepareImageForUpload } from '../../utils/imageUpload';
 import {
   DEFAULT_TRUE_FALSE_SCORES,
   OPTION_LETTERS,
@@ -80,6 +82,7 @@ export default function ExamFormPage({ mode }) {
   const initialWindow = useMemo(() => defaultExamWindow(), []);
   const [classes, setClasses] = useState([]);
   const [questions, setQuestions] = useState([]);
+  const [imageUploads, setImageUploads] = useState({});
   const [activeQuestionId, setActiveQuestionId] = useState(null);
   const [questionErrors, setQuestionErrors] = useState([]);
   const [trueFalseScores, setTrueFalseScores] = useState(() =>
@@ -313,6 +316,41 @@ export default function ExamFormPage({ mode }) {
     scrollToQuestion(question.clientId);
   };
 
+  const attachQuestionImage = async (questionIndex, file) => {
+    if (!file) return;
+    const target = questions[questionIndex];
+    if (!target) return;
+    if (!isSupportedImage(file)) {
+      toast.error('Chỉ chấp nhận ảnh JPEG, PNG hoặc WebP');
+      return;
+    }
+
+    setImageUploads((current) => ({ ...current, [target.clientId]: true }));
+    try {
+      const prepared = await prepareImageForUpload(file);
+      const response = await examApi.uploadImage(prepared);
+      updateQuestion(questionIndex, { imageUrl: response.data.data.url });
+      toast.success('Đã chèn ảnh vào câu hỏi');
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Không tải được ảnh lên'));
+    } finally {
+      setImageUploads((current) => {
+        const next = { ...current };
+        delete next[target.clientId];
+        return next;
+      });
+    }
+  };
+
+  const handleContentPaste = (event, questionIndex) => {
+    const imageFile = Array.from(event.clipboardData?.files || []).find((file) =>
+      file.type.startsWith('image/')
+    );
+    if (!imageFile) return;
+    event.preventDefault();
+    attachQuestionImage(questionIndex, imageFile);
+  };
+
   const toggleClass = (classId) => {
     const next = selectedClassIds.includes(classId)
       ? selectedClassIds.filter((idItem) => idItem !== classId)
@@ -439,6 +477,7 @@ export default function ExamFormPage({ mode }) {
       clientId: makeClientId(),
       section: SECTIONS.includes(question.section) ? question.section : 'I',
       content: question.content,
+      imageUrl: '',
       options: question.section === 'I' ? [...(question.options || [])] : [],
       correctOption: question.section === 'I' ? question.correctOption : 0,
       statements:
@@ -943,6 +982,9 @@ export default function ExamFormPage({ mode }) {
                                         placeholder={`Nội dung câu hỏi ${questionIndex + 1}...`}
                                         aria-label={`Nội dung câu hỏi ${questionIndex + 1}`}
                                         invalid={Boolean(questionError.content)}
+                                        onPaste={(event) =>
+                                          handleContentPaste(event, questionIndex)
+                                        }
                                         onChange={(event) =>
                                           updateQuestion(questionIndex, {
                                             content: event.target.value,
@@ -954,6 +996,67 @@ export default function ExamFormPage({ mode }) {
                                           {questionError.content}
                                         </p>
                                       ) : null}
+                                    </div>
+
+                                    <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50/60 px-2.5 py-2">
+                                      {question.imageUrl ? (
+                                        <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+                                          <a
+                                            href={question.imageUrl}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="block overflow-hidden rounded-md border border-slate-200 bg-white"
+                                          >
+                                            <img
+                                              src={question.imageUrl}
+                                              alt={`Ảnh minh họa câu ${questionIndex + 1}`}
+                                              className="max-h-56 w-auto max-w-full object-contain"
+                                              loading="lazy"
+                                            />
+                                          </a>
+                                          <Button
+                                            type="button"
+                                            variant="ghost-danger"
+                                            size="sm"
+                                            icon={Trash2}
+                                            onClick={() =>
+                                              updateQuestion(questionIndex, { imageUrl: '' })
+                                            }
+                                          >
+                                            Xoá ảnh
+                                          </Button>
+                                        </div>
+                                      ) : imageUploads[question.clientId] ? (
+                                        <p className="text-[11px] font-semibold text-brand-600">
+                                          Đang tải ảnh…
+                                        </p>
+                                      ) : (
+                                        <div className="flex flex-wrap items-center gap-2">
+                                          <label
+                                            htmlFor={`image-${question.clientId}`}
+                                            className="focus-ring inline-flex h-9 cursor-pointer items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50"
+                                          >
+                                            <ImagePlus className="h-4 w-4" />
+                                            Chèn ảnh
+                                          </label>
+                                          <input
+                                            id={`image-${question.clientId}`}
+                                            type="file"
+                                            accept="image/jpeg,image/png,image/webp"
+                                            className="sr-only"
+                                            onChange={(event) => {
+                                              attachQuestionImage(
+                                                questionIndex,
+                                                event.target.files?.[0]
+                                              );
+                                              event.target.value = '';
+                                            }}
+                                          />
+                                          <span className="text-[11px] text-slate-500">
+                                            hoặc dán ảnh (Ctrl+V) vào ô nội dung
+                                          </span>
+                                        </div>
+                                      )}
                                     </div>
 
                                     {question.section === 'I' ? (

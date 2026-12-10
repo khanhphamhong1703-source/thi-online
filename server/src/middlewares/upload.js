@@ -2,6 +2,7 @@ const multer = require('multer');
 const ApiError = require('../utils/ApiError');
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
+const MAX_IMAGE_FILE_SIZE = 8 * 1024 * 1024;
 
 const excelUpload = multer({
   storage: multer.memoryStorage(),
@@ -38,8 +39,27 @@ const backupUpload = multer({
   },
 });
 
+const imageUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_IMAGE_FILE_SIZE, files: 1 },
+  fileFilter: (_req, file, cb) => {
+    if (!/^image\//i.test(file.mimetype)) {
+      return cb(new ApiError(400, 'Chỉ chấp nhận ảnh JPEG, PNG hoặc WebP'));
+    }
+    return cb(null, true);
+  },
+});
+
 const uploadExcel = excelUpload.single('file');
 const uploadDocument = documentUpload.single('file');
 const uploadBackup = backupUpload.single('file');
+const uploadImage = imageUpload.single('file');
 
-module.exports = { uploadExcel, uploadDocument, uploadBackup, MAX_FILE_SIZE };
+module.exports = {
+  uploadExcel,
+  uploadDocument,
+  uploadBackup,
+  uploadImage,
+  MAX_FILE_SIZE,
+  MAX_IMAGE_FILE_SIZE,
+};

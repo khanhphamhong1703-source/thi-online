@@ -114,6 +114,22 @@ function QuestionPrompt({
         <MathText value={question.content} />
       </h2>
 
+      {question.imageUrl ? (
+        <a
+          href={question.imageUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="mt-4 block overflow-hidden rounded-xl border border-slate-200 bg-slate-50"
+        >
+          <img
+            src={question.imageUrl}
+            alt="Hình minh họa cho câu hỏi"
+            className="mx-auto max-h-[420px] w-auto max-w-full object-contain"
+            loading="lazy"
+          />
+        </a>
+      ) : null}
+
       {isChoice ? (
         <div className="mt-6 space-y-3" role="radiogroup" aria-label="Các đáp án">
           {question.options.map((option, optionPosition) => {

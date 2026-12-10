@@ -6,6 +6,19 @@ const {
 
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'ID không hợp lệ');
 
+const questionImageUrl = z
+  .string()
+  .trim()
+  .max(300, 'Đường dẫn ảnh quá dài')
+  .refine(
+    (value) =>
+      value === '' ||
+      /^\/api\/uploads\/questions\/[a-f0-9]{32}\.(?:jpg|png|webp)$/.test(value),
+    'Đường dẫn ảnh không hợp lệ'
+  )
+  .optional()
+  .default('');
+
 const statementSchema = z.object({
   content: z
     .string()
@@ -31,6 +44,7 @@ const questionSchema = z
     correctOption: z.coerce.number().int().min(0, 'Đáp án đúng không hợp lệ').optional().default(0),
     statements: z.array(statementSchema).length(4, 'Phần II cần đúng 4 ý').optional(),
     correctText: z.string().trim().max(4, 'Đáp án ngắn tối đa 4 ký tự').optional().default(''),
+    imageUrl: questionImageUrl,
     points: z.coerce.number().positive('Điểm phải lớn hơn 0').max(100, 'Điểm tối đa 100'),
     section: z.enum(['I', 'II', 'III']).default('I'),
   })

@@ -92,6 +92,7 @@ const questionSchema = z.object({
     .nullable()
     .optional(),
   correctText: nullableText,
+  imageUrl: z.string().nullable().optional(),
   points: z.number().nonnegative(),
   section: z.enum(['I', 'II', 'III']),
   order: z.number().int().nonnegative(),

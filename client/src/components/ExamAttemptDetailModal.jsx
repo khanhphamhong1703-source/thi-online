@@ -166,6 +166,22 @@ export default function ExamAttemptDetailModal({
                     <MathText value={question.content} />
                   </p>
 
+                  {question.imageUrl ? (
+                    <a
+                      href={question.imageUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-3 block overflow-hidden rounded-lg border border-slate-200 bg-slate-50"
+                    >
+                      <img
+                        src={question.imageUrl}
+                        alt="Hình minh họa cho câu hỏi"
+                        className="mx-auto max-h-[360px] w-auto max-w-full object-contain"
+                        loading="lazy"
+                      />
+                    </a>
+                  ) : null}
+
                   {question.missing ? (
                     <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-800">
                       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />

@@ -324,6 +324,7 @@ function buildTakingView(attempt) {
         id: question.id,
         section: question.section,
         content: question.content,
+        imageUrl: question.imageUrl || '',
         points: getQuestionMaxPoints(question, trueFalseScores),
       };
 
@@ -691,6 +692,7 @@ async function startAttemptInTransaction(transaction, examId, { studentCode, acc
       questionSnapshot: exam.questions.map((question) => ({
         id: question.id,
         content: question.content,
+        imageUrl: question.imageUrl || null,
         section: question.section,
         options: question.options,
         correctOption: question.correctOption,
