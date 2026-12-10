@@ -204,6 +204,118 @@ test('results finalize all 350 expired attempts while leaving active attempts un
   assert.equal(await prisma.examAttempt.count({ where: { examId: exam.id, score: 0 } }), 350);
 });
 
+test('viewing results keeps active attempts of an exam without a close time', async () => {
+  const exam = await prisma.exam.create({
+    data: {
+      title: 'No close time',
+      subject: 'Test',
+      accessCode: String(++serial).padStart(6, '0'),
+      teacherId: teacher.id,
+      classId: classroom.id,
+      classIds: [classroom.id],
+      durationMinutes: 60,
+      openAt: new Date(Date.now() - 60000),
+      closeAt: null,
+      questions: {
+        create: {
+          content: 'Question', options: ['A', 'B'], correctOption: 0, points: 1, order: 0,
+        },
+      },
+    },
+    include: { questions: true },
+  });
+
+  const view = await attempts.startAttempt(exam.id, identity(exam));
+  await exams.getExamResults(exam.id, teacher.id, resultsQuery);
+
+  const stored = await prisma.examAttempt.findUnique({ where: { id: view.attempt.id } });
+  assert.equal(stored.status, 'IN_PROGRESS');
+  await attempts.saveAttemptAnswers(view.attempt.id, answer(exam, 1));
+  const afterSave = await prisma.examAttempt.findUnique({ where: { id: view.attempt.id } });
+  assert.equal(afterSave.status, 'IN_PROGRESS');
+
+  await exams.deleteExam(exam.id, teacher.id);
+});
+
+async function createActiveExam() {
+  const exam = await prisma.exam.create({
+    data: {
+      title: 'Editing guard',
+      subject: 'Test',
+      accessCode: String(++serial).padStart(6, '0'),
+      teacherId: teacher.id,
+      classId: classroom.id,
+      classIds: [classroom.id],
+      durationMinutes: 60,
+      openAt: new Date(Date.now() - 60000),
+      closeAt: null,
+      questions: {
+        create: {
+          content: 'Question', options: ['A', 'B'], correctOption: 0, points: 1, order: 0,
+        },
+      },
+    },
+    include: { questions: true },
+  });
+  const view = await attempts.startAttempt(exam.id, identity(exam));
+  return { exam, view };
+}
+
+test('editing exam settings is allowed while students are working', async () => {
+  const { exam, view } = await createActiveExam();
+
+  await exams.updateExam(exam.id, teacher.id, {
+    ...exam,
+    title: 'Đã đổi tên đề',
+    durationMinutes: 90,
+    trueFalseScores: [0.2, 0.3, 0.6, 1],
+    sectionTitles: { I: '', II: '', III: '' },
+    questions: exam.questions,
+  });
+
+  assert.equal((await exams.getExam(exam.id, teacher.id)).activeAttemptCount, 1);
+
+  const stored = await prisma.exam.findUnique({ where: { id: exam.id } });
+  assert.equal(stored.title, 'Đã đổi tên đề');
+  assert.equal(stored.durationMinutes, 90);
+  assert.deepEqual(stored.trueFalseScores, [0.2, 0.3, 0.6, 1]);
+  assert.equal(
+    (await prisma.examAttempt.findUnique({ where: { id: view.attempt.id } })).status,
+    'IN_PROGRESS'
+  );
+  assert.equal(
+    (await prisma.question.findUnique({ where: { id: exam.questions[0].id } })).content,
+    'Question'
+  );
+
+  await exams.deleteExam(exam.id, teacher.id);
+});
+
+test('editing questions is blocked while students are working', async () => {
+  const { exam, view } = await createActiveExam();
+
+  await assert.rejects(
+    exams.updateExam(exam.id, teacher.id, {
+      ...exam,
+      trueFalseScores: [0.1, 0.25, 0.5, 1],
+      sectionTitles: { I: '', II: '', III: '' },
+      questions: exam.questions.map((question) => ({ ...question, content: 'Đã sửa' })),
+    }),
+    { statusCode: 409, message: /không thể sửa câu hỏi/ }
+  );
+
+  assert.equal(
+    (await prisma.examAttempt.findUnique({ where: { id: view.attempt.id } })).status,
+    'IN_PROGRESS'
+  );
+  assert.equal(
+    (await prisma.question.findUnique({ where: { id: exam.questions[0].id } })).content,
+    'Question'
+  );
+
+  await exams.deleteExam(exam.id, teacher.id);
+});
+
 test('closing the exam finalizes a stored draft even if expiresAt is later', async () => {
   const exam = await createExam();
   const view = await attempts.startAttempt(exam.id, identity(exam));

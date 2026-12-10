@@ -49,6 +49,55 @@ function sortQuestionsBySection(questions) {
     .map((item) => item.question);
 }
 
+function normalizeQuestionForCompare(question) {
+  const section = question.section || 'I';
+  const options = section === 'I' ? question.options || [] : [];
+  return {
+    id: question.id || null,
+    section,
+    content: String(question.content || '').trim(),
+    imageUrl: String(question.imageUrl || ''),
+    options: options.map((option) => String(option || '').trim()),
+    correctOption: section === 'I' ? Number(question.correctOption) || 0 : 0,
+    statements: normalizeStatements(question.statements),
+    correctText: section === 'III' ? normalizeShortAnswer(question.correctText) : '',
+    points: Number(question.points) || 0,
+  };
+}
+
+function questionsChanged(currentQuestions, incomingQuestions) {
+  const current = sortQuestionsBySection(currentQuestions).map(normalizeQuestionForCompare);
+  const incoming = sortQuestionsBySection(incomingQuestions).map(normalizeQuestionForCompare);
+  if (current.length !== incoming.length) return true;
+
+  return incoming.some((question, index) => {
+    const existing = current[index];
+    if (!existing) return true;
+    if (question.id !== existing.id || question.section !== existing.section) return true;
+    if (question.content !== existing.content) return true;
+    if (question.imageUrl !== existing.imageUrl) return true;
+    if (question.correctOption !== existing.correctOption) return true;
+    if (question.correctText !== existing.correctText) return true;
+    if (
+      question.options.length !== existing.options.length ||
+      question.options.some((option, optionIndex) => option !== existing.options[optionIndex])
+    ) {
+      return true;
+    }
+    if (
+      question.statements.some(
+        (statement, statementIndex) =>
+          statement.content !== existing.statements[statementIndex].content ||
+          statement.correct !== existing.statements[statementIndex].correct
+      )
+    ) {
+      return true;
+    }
+    // Điểm Phần II lấy từ thang điểm Đúng/Sai nên đổi thang điểm không phải là sửa câu hỏi.
+    return question.section !== 'II' && Math.abs(question.points - existing.points) > 1e-9;
+  });
+}
+
 function buildSearchText(title, subject, classrooms) {
   return [title, subject, ...classrooms.map((classroom) => classroom.name)]
     .join(' ')
@@ -162,7 +211,10 @@ async function listExams(teacherId, { page, limit, search, classId }) {
 async function getExam(examId, teacherId) {
   const exam = await assertExamOwner(examId, teacherId);
   const classes = await getClassesByIds(getExamClassIds(exam));
-  return decorateExam({ ...exam, classes });
+  const activeAttemptCount = await prisma.examAttempt.count({
+    where: { examId, status: 'IN_PROGRESS' },
+  });
+  return { ...decorateExam({ ...exam, classes }), activeAttemptCount };
 }
 
 async function createExam(teacherId, payload) {
@@ -218,15 +270,20 @@ async function createExam(teacherId, payload) {
 }
 
 async function updateExam(examId, teacherId, payload) {
-  await assertExamOwner(examId, teacherId);
+  const storedExam = await assertExamOwner(examId, teacherId);
   await finalizeExpiredAttempts({ examId });
   const inProgressAttempts = await prisma.examAttempt.count({
     where: { examId, status: 'IN_PROGRESS' },
   });
-  if (inProgressAttempts > 0) {
+  const submittedQuestions = Array.isArray(payload.questions) ? payload.questions : null;
+  if (
+    inProgressAttempts > 0 &&
+    submittedQuestions &&
+    questionsChanged(storedExam.questions, submittedQuestions)
+  ) {
     throw new ApiError(
       409,
-      'Không thể chỉnh sửa đề thi khi đang có học sinh làm bài. Vui lòng đợi các lượt làm kết thúc.'
+      'Đang có học sinh làm bài nên không thể sửa câu hỏi. Bạn vẫn có thể lưu cấu hình đề thi.'
     );
   }
 
@@ -235,9 +292,10 @@ async function updateExam(examId, teacherId, payload) {
   const primaryClass = classrooms[0];
   const searchText = buildSearchText(payload.title, payload.subject, classrooms);
   const trueFalseScores = normalizeTrueFalseScores(payload.trueFalseScores);
-  const orderedQuestions = payload.questions
-    ? sortQuestionsBySection(payload.questions)
-    : null;
+  const orderedQuestions =
+    submittedQuestions && inProgressAttempts === 0
+      ? sortQuestionsBySection(submittedQuestions)
+      : null;
 
   const exam = await prisma.$transaction(async (transaction) => {
     await transaction.exam.update({
@@ -285,7 +343,7 @@ async function updateExam(examId, teacherId, payload) {
           await transaction.question.create({ data: { examId, ...data } });
         }
       }
-    } else {
+    } else if (inProgressAttempts === 0) {
       await transaction.question.updateMany({
         where: { examId, section: 'II' },
         data: { points: trueFalseScores[3] },

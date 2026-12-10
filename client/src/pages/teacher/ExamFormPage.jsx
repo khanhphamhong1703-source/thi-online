@@ -83,6 +83,7 @@ export default function ExamFormPage({ mode }) {
   const [classes, setClasses] = useState([]);
   const [questions, setQuestions] = useState([]);
   const [imageUploads, setImageUploads] = useState({});
+  const [activeAttemptCount, setActiveAttemptCount] = useState(0);
   const [activeQuestionId, setActiveQuestionId] = useState(null);
   const [questionErrors, setQuestionErrors] = useState([]);
   const [trueFalseScores, setTrueFalseScores] = useState(() =>
@@ -228,6 +229,7 @@ export default function ExamFormPage({ mode }) {
             III: String(loadedTotals.III ?? 0),
           });
           setActiveQuestionId(loadedQuestions[0]?.clientId || null);
+          setActiveAttemptCount(exam.activeAttemptCount || 0);
         }
       })
       .catch((error) => {
@@ -738,6 +740,15 @@ export default function ExamFormPage({ mode }) {
 
         {activeTab === 'questions' ? (
           <div>
+            {activeAttemptCount > 0 ? (
+              <div className="mb-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>
+                  Đang có {activeAttemptCount} học sinh làm bài: không thể sửa câu hỏi, chỉ lưu
+                  được cấu hình đề thi.
+                </span>
+              </div>
+            ) : null}
 
             <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_260px]">
               <div className="min-w-0">

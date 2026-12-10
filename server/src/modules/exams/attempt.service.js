@@ -471,7 +471,9 @@ async function finalizeExpiredAttempts({ examId } = {}) {
         status: ATTEMPT_STATUS.IN_PROGRESS,
         OR: [
           { expiresAt: { lte: cutoff } },
-          { exam: { is: { closeAt: { lte: cutoff } } } },
+          // MongoDB coi null là nhỏ hơn mọi Date nên phải loại closeAt null tường minh,
+          // nếu không đề không đặt giờ đóng sẽ bị coi là đã hết hạn.
+          { exam: { is: { closeAt: { lte: cutoff, not: null } } } },
         ],
         ...(examId ? { examId } : {}),
       },
