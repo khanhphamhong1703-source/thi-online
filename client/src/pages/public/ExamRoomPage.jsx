@@ -38,6 +38,7 @@ import Badge from '../../components/Badge';
 import Button from '../../components/Button';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import MathText from '../../components/MathText';
+import Modal from '../../components/Modal';
 
 function formatRemaining(milliseconds) {
   const totalSeconds = Math.max(0, Math.floor(milliseconds / 1000));
@@ -93,7 +94,12 @@ function QuestionPrompt({
 }) {
   const isChoice = question.section !== 'II' && question.section !== 'III';
   const boxRefs = useRef([]);
+  const [imageOpen, setImageOpen] = useState(false);
   const focusBox = (boxIndex) => boxRefs.current[boxIndex]?.focus();
+
+  useEffect(() => {
+    setImageOpen(false);
+  }, [question.id]);
 
   return (
     <>
@@ -110,24 +116,39 @@ function QuestionPrompt({
         <span className="shrink-0 text-sm text-slate-500">{question.points} điểm</span>
       </div>
 
-      <h2 className="mt-5 text-lg font-semibold leading-8 text-slate-900 sm:text-xl">
+      <h2 className="mt-5 text-lg font-normal leading-8 text-slate-900 sm:text-xl">
         <MathText value={question.content} />
       </h2>
 
       {question.imageUrl ? (
-        <a
-          href={question.imageUrl}
-          target="_blank"
-          rel="noreferrer"
-          className="mt-4 block overflow-hidden rounded-xl border border-slate-200 bg-slate-50"
-        >
-          <img
-            src={question.imageUrl}
-            alt="Hình minh họa cho câu hỏi"
-            className="mx-auto max-h-[420px] w-auto max-w-full object-contain"
-            loading="lazy"
-          />
-        </a>
+        <>
+          <button
+            type="button"
+            onClick={() => setImageOpen(true)}
+            aria-label="Xem ảnh minh họa câu hỏi lớn hơn"
+            className="focus-ring mt-4 block w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-50"
+          >
+            <img
+              src={question.imageUrl}
+              alt="Hình minh họa cho câu hỏi"
+              className="mx-auto max-h-[420px] w-auto max-w-full object-contain"
+              loading="lazy"
+            />
+          </button>
+          <p className="mt-2 text-xs text-slate-500">Bấm vào ảnh để xem lớn hơn.</p>
+          <Modal
+            open={imageOpen}
+            onClose={() => setImageOpen(false)}
+            title="Hình minh họa câu hỏi"
+            size="2xl"
+          >
+            <img
+              src={question.imageUrl}
+              alt="Hình minh họa cho câu hỏi"
+              className="mx-auto w-full rounded-xl border border-slate-200 bg-slate-50 object-contain"
+            />
+          </Modal>
+        </>
       ) : null}
 
       {isChoice ? (
