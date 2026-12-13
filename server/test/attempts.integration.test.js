@@ -17,7 +17,7 @@ const attempts = require('../src/modules/exams/attempt.service');
 const exams = require('../src/modules/exams/exam.service');
 const { numberAttempts } = require('../src/modules/exams/attempt-number');
 const { buildExportBuffer } = require('../src/modules/exams/exam-result.excel');
-const { exportBackup, backupSchema } = require('../src/modules/admin-data/admin-backup.service');
+const { exportBackup, importBackup, backupSchema } = require('../src/modules/admin-data/admin-backup.service');
 
 let teacher;
 let classroom;
@@ -328,6 +328,106 @@ test('closing the exam finalizes a stored draft even if expiresAt is later', asy
   assert.equal(stored.score, 1);
 });
 
+test('draws freeze per exam, resume after reconnect, and regrade only affected papers', async () => {
+  const bank = require('../src/modules/exams/bank.service');
+  const validation = require('../src/modules/exams/exam.validation');
+  const source = await bank.save(teacher.id, null, { name: 'Bank', subject: 'Math' });
+  const items = validation.bankBatchSchema.parse({ items: [
+    ...['First', 'Second'].map(content => ({
+      level: 'NB', body: { section: 'I', content, options: ['A','B','C','D'], correctOption: 0, points: 1 },
+    })),
+    { level: 'TH', body: { section: 'II', content: 'Statements', points: 1,
+      statements: ['a','b','c','d'].map(content => ({ content, correct: true })) } },
+    { level: 'VD', body: { section: 'III', content: 'Number', points: 1, correctText: '15' } },
+  ] }).items;
+  await bank.changeItems(teacher.id, source.id, items);
+  await assert.rejects(bank.get(student.id, source.id), { statusCode: 404 });
+  const payload = validation.createExamSchema.parse({
+    title: 'Draw exam', subject: 'Math', durationMinutes: 60, classIds: [classroom.id],
+    openAt: new Date(Date.now() - 1000), maxAttempts: 3, shuffleQuestions: true, shuffleOptions: true,
+    drawPlan: { bankId: source.id, points: { I: 0.25, III: 0.5 }, rules: [
+      { section: 'I', level: 'NB', count: 1 },
+      { section: 'II', level: 'TH', count: 1 },
+      { section: 'III', level: 'VD', count: 1 },
+    ] },
+  });
+  const shortage = structuredClone(payload);
+  shortage.drawPlan.rules[0].count = 3;
+  await assert.rejects(exams.createExam(teacher.id, shortage), { statusCode: 409 });
+  const exam = await exams.createExam(teacher.id, payload);
+  assert.equal(exam.questionCount, 3);
+  assert.equal(exam.totalPoints, 1.75);
+  const start = () => attempts.startAttempt(exam.id, identity(exam));
+  const other = await prisma.student.create({ data: {
+    studentCode: 'TEST02', fullName: 'Another student', dateOfBirth: new Date('2010-01-01'),
+  } });
+  await prisma.enrollment.create({ data: { classId: classroom.id, studentId: other.id } });
+  const [first, twin, concurrent] = await Promise.all([
+    start(), start(), attempts.startAttempt(exam.id, { ...identity(exam), studentCode: other.studentCode }),
+  ]);
+  assert.notEqual(first.attempt.id, concurrent.attempt.id);
+  assert.deepEqual(concurrent.questions.map(q => q.section), ['I', 'II', 'III']);
+  const lookup = await attempts.lookupExamStudent(identity(exam));
+  assert.equal(lookup.exam.questionCount, 3);
+  assert.equal(lookup.exam.totalPoints, 1.75);
+  assert.equal(lookup.exam.questions, undefined);
+  assert.equal(lookup.exam.drawPlan, undefined);
+  assert.equal((await exams.listExams(teacher.id, { page: 1, limit: 10 })).items.find(e => e.id === exam.id).questionCount, 3);
+  await assert.rejects(exams.updateExam(exam.id, teacher.id, payload), { statusCode: 409 });
+  assert.deepEqual(first.questions, twin.questions);
+  assert.deepEqual(first.questions.map(q => q.section), ['I','II','III']);
+  assert.doesNotMatch(JSON.stringify(first.questions), /correct/i);
+  assert.equal(first.exam.questionCount, 3);
+  const [choice, statements, number] = first.questions;
+  const answers = [
+    { questionId: choice.id, selectedOption: 1 },
+    { questionId: statements.id, statementAnswers: [true, true, true, false] },
+    { questionId: number.id, textAnswer: '15' },
+  ];
+  await attempts.saveAttemptAnswers(first.attempt.id, answers);
+  const frozen = await exams.getExam(exam.id, teacher.id, true);
+  assert.equal(frozen.questions.length, 4);
+  const key = frozen.questions.find(q => q.id === choice.id);
+  await bank.changeItems(teacher.id, source.id, [], key.sourceId);
+  const resumed = await start();
+  assert.deepEqual(resumed.questions, first.questions);
+  assert.deepEqual(resumed.answers, answers);
+  assert.equal(+resumed.attempt.expiresAt, +first.attempt.expiresAt);
+  assert.equal((await attempts.submitAttempt(first.attempt.id, answers)).attempt.score, 1);
+  const second = await start();
+  assert.notEqual(second.questions[0].id, choice.id);
+  await attempts.submitAttempt(second.attempt.id, []);
+  await bank.correct(teacher.id, exam.id, { questionId: key.id, updatedAt: key.updatedAt, correctOption: 1 });
+  assert.equal(await attempts.regradeExamAttempts(exam.id, key.id), 1);
+  const detail = await exams.getAttemptDetail(exam.id, first.attempt.id, teacher.id);
+  assert.equal(detail.attempt.score, 1.25);
+  assert.equal(detail.questions[0].earnedPoints, 0.25);
+  const third = await start();
+  const numberKey = frozen.questions.find(q => q.id === number.id);
+  await bank.correct(teacher.id, exam.id, {
+    questionId: number.id, updatedAt: numberKey.updatedAt, correctText: '16', updateBank: true,
+  });
+  assert.deepEqual((await start()).questions, third.questions);
+  const result = await attempts.submitAttempt(third.attempt.id, [{ questionId: number.id, textAnswer: '16' }]);
+  assert.equal(result.attempt.score, 0.5);
+  assert.equal((await bank.get(teacher.id, source.id)).items.find(q => q.id === numberKey.sourceId).body.correctText, '16');
+  await bank.correct(teacher.id, exam.id, {
+    questionId: statements.id, updatedAt: frozen.questions.find(q => q.id === statements.id).updatedAt,
+    fullCredit: true,
+  });
+  assert.equal(await attempts.regradeExamAttempts(exam.id), 3);
+  assert.equal((await exams.getAttemptDetail(exam.id, second.attempt.id, teacher.id)).attempt.score, 1);
+  const backup = backupSchema.parse(await exportBackup());
+  assert.equal(backup.data.bankQuestions.length, 3);
+  assert.equal(backup.data.exams.find(e => e.id === exam.id).keyHistory.length, 3);
+  await importBackup({
+    buffer: Buffer.from(JSON.stringify(backup)), mode: 'replace', confirmReplace: true, currentAdminId: teacher.id,
+  });
+  const restored = await attempts.getAttemptForStudent(concurrent.attempt.id);
+  assert.deepEqual(restored.questions, concurrent.questions);
+  assert.equal((await bank.get(teacher.id, source.id)).items.length, 3);
+});
+
 test('backups accept legacy attempt numbers but no longer persist them', async () => {
   const backup = await exportBackup();
   for (const attempt of backup.data.examAttempts) {
@@ -336,4 +436,117 @@ test('backups accept legacy attempt numbers but no longer persist them', async (
   }
   const parsed = backupSchema.parse(backup);
   assert(parsed.data.examAttempts.every((attempt) => !Object.hasOwn(attempt, 'attemptNumber')));
+});
+
+test('draws by topic groups with separate quotas and keeps topics on the frozen pool', async () => {
+  const bank = require('../src/modules/exams/bank.service');
+  const validation = require('../src/modules/exams/exam.validation');
+  const source = await bank.save(teacher.id, null, { name: 'Grouped bank', subject: 'SQL' });
+  const items = validation.bankBatchSchema.parse({
+    items: [
+      ...['A', 'B'].map(content => ({
+        level: 'NB',
+        topic: 'Bài 9',
+        body: {
+          section: 'I',
+          content: 'Bài 9 ' + content,
+          options: ['A', 'B', 'C', 'D'],
+          correctOption: 0,
+          points: 1,
+        },
+      })),
+      {
+        level: 'NB',
+        topic: 'Bài 1',
+        body: {
+          section: 'I',
+          content: 'Bài 1 A',
+          options: ['A', 'B', 'C', 'D'],
+          correctOption: 0,
+          points: 1,
+        },
+      },
+      {
+        level: 'TH',
+        topic: 'Bài 10',
+        body: {
+          section: 'II',
+          content: 'Bài 10',
+          points: 1,
+          statements: ['a', 'b', 'c', 'd'].map(content => ({
+            content,
+            correct: true,
+          })),
+        },
+      },
+    ],
+  }).items;
+  await bank.changeItems(teacher.id, source.id, items);
+
+  const listed = (await bank.list(teacher.id)).find(item => item.id === source.id);
+  assert.deepEqual(
+    [...listed.topics].sort(),
+    ['Bài 1', 'Bài 9', 'Bài 10'].sort()
+  );
+  assert.equal(listed.topicAvailable['I|NB|Bài 9'], 2);
+  assert.equal(listed.topicAvailable['I|NB|Bài 1'], 1);
+  assert.equal(listed.untagged, 0);
+
+  const payload = validation.createExamSchema.parse({
+    title: 'Grouped draw',
+    subject: 'SQL',
+    durationMinutes: 60,
+    classIds: [classroom.id],
+    openAt: new Date(Date.now() - 1000),
+    maxAttempts: 1,
+    shuffleQuestions: false,
+    shuffleOptions: false,
+    showScore: true,
+    drawPlan: {
+      bankId: source.id,
+      points: { I: 0.25, III: 0.5 },
+      groups: [
+        {
+          label: 'Bài 9-10',
+          topics: ['Bài 9', 'Bài 10'],
+          rules: [
+            { section: 'I', level: 'NB', count: 1 },
+            { section: 'II', level: 'TH', count: 1 },
+          ],
+        },
+        {
+          label: 'Bài 1-8',
+          topics: ['Bài 1'],
+          rules: [{ section: 'I', level: 'NB', count: 1 }],
+        },
+      ],
+    },
+  });
+  const shortage = structuredClone(payload);
+  shortage.drawPlan.groups[1].rules[0].count = 2;
+  await assert.rejects(exams.createExam(teacher.id, shortage), {
+    statusCode: 409,
+  });
+  const overlap = structuredClone(payload);
+  overlap.drawPlan.groups[1].topics = ['Bài 9'];
+  assert.throws(() => validation.createExamSchema.parse(overlap));
+
+  const exam = await exams.createExam(teacher.id, payload);
+  assert.equal(exam.questionCount, 3);
+
+  const view = await attempts.startAttempt(exam.id, identity(exam));
+  const choiceQuestions = view.questions.filter(question => question.section === 'I');
+  assert.equal(choiceQuestions.length, 2);
+  assert(choiceQuestions.some(question => question.content === 'Bài 1 A'));
+  assert(
+    choiceQuestions.some(question =>
+      ['Bài 9 A', 'Bài 9 B'].includes(question.content)
+    )
+  );
+  assert.equal(view.questions.filter(question => question.section === 'II').length, 1);
+
+  const frozen = await prisma.question.findMany({ where: { examId: exam.id } });
+  assert.equal(frozen.filter(question => question.topic === 'Bài 9').length, 2);
+  assert.equal(frozen.filter(question => question.topic === 'Bài 10').length, 1);
+  assert.equal(frozen.filter(question => question.topic === 'Bài 1').length, 1);
 });

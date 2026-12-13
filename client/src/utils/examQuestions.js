@@ -1,3 +1,4 @@
+export const LEVELS = { NB: 'Nhận biết', TH: 'Thông hiểu', VD: 'Vận dụng', VDC: 'Vận dụng cao' };
 export const SECTIONS = ['I', 'II', 'III'];
 export const SECTION_ORDER = { I: 0, II: 1, III: 2 };
 export const OPTION_LETTERS = ['A', 'B', 'C', 'D'];

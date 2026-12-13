@@ -22,6 +22,7 @@ import LoadingState from '../../components/LoadingState';
 import Button from '../../components/Button';
 import Badge from '../../components/Badge';
 import ConfirmDialog from '../../components/ConfirmDialog';
+import { matrixSummary } from '../../components/teacher/DrawMatrix';
 import ExamPreviewModal from '../../components/teacher/ExamPreviewModal';
 
 export default function ExamDetailPage() {
@@ -33,6 +34,7 @@ export default function ExamDetailPage() {
   const [error, setError] = useState('');
   const [confirmType, setConfirmType] = useState(null);
   const [actionLoading, setActionLoading] = useState(false);
+  const [sample, setSample] = useState(null);
   const [previewOpen, setPreviewOpen] = useState(false);
 
   useEffect(() => {
@@ -110,7 +112,17 @@ export default function ExamDetailPage() {
 
   const statusMeta = getExamDisplayStatus(exam);
   const examClasses = exam.classes?.length ? exam.classes : [];
-  const sectionSummary = ['I', 'II', 'III']
+  const preview = async () => {
+    try {
+      if (exam.drawPlan) setSample((await examApi.draw(null, id)).data.data);
+      setPreviewOpen(true);
+    } catch (reason) {
+      toast.error(getErrorMessage(reason));
+    }
+  };
+  const sectionSummary = exam.drawPlan
+    ? matrixSummary(exam.drawPlan, exam.trueFalseScores).filter(row => row.count)
+    : ['I', 'II', 'III']
     .map((section) => {
       const questions = (exam.questions || []).filter(
         (question) => (question.section || 'I') === section
@@ -354,10 +366,18 @@ export default function ExamDetailPage() {
                 variant="secondary"
                 icon={Eye}
                 className="w-full justify-start"
-                onClick={() => setPreviewOpen(true)}
+                onClick={preview}
               >
-                Xem trước
+                {exam.drawPlan ? 'Sinh đề thử' : 'Xem trước'}
               </Button>
+              {exam.drawPlan && (
+                <Button variant="secondary" className="w-full justify-start" icon={Shuffle}
+                  onClick={() => navigate('/teacher/exams/' + id + '/questions')}>Ma trận rút câu</Button>
+              )}
+              {exam.frozenAt && (
+                <Button variant="secondary" className="w-full justify-start" icon={FileText}
+                  onClick={() => navigate('/teacher/exams/' + id + '/keys')}>Quản lý đáp án</Button>
+              )}
               <Button
                 variant="secondary"
                 icon={Presentation}
@@ -414,7 +434,7 @@ export default function ExamDetailPage() {
       <ExamPreviewModal
         open={previewOpen}
         onClose={() => setPreviewOpen(false)}
-        exam={exam}
+        exam={sample ? { ...exam, questions: sample } : exam}
       />
     </div>
   );

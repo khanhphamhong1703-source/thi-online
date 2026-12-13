@@ -274,6 +274,9 @@ async function deleteTeacher(id) {
     const questions = examIds.length
       ? await transaction.question.deleteMany({ where: { examId: { in: examIds } } })
       : { count: 0 };
+    const banks = await transaction.questionBank.findMany({ where: { teacherId: id }, select: { id: true } });
+    await transaction.bankQuestion.deleteMany({ where: { bankId: { in: banks.map(bank => bank.id) } } });
+    await transaction.questionBank.deleteMany({ where: { teacherId: id } });
     const removedExams = examIds.length
       ? await transaction.exam.deleteMany({ where: { id: { in: examIds } } })
       : { count: 0 };
@@ -411,6 +414,10 @@ async function getDeleteImpact(type, id) {
     const attemptFilters = [];
     if (deletableIds.length) attemptFilters.push({ studentId: { in: deletableIds } });
     if (examIds.length) attemptFilters.push({ examId: { in: examIds } });
+    const banks = await prisma.questionBank.findMany({
+      where: { teacherId: id }, select: { _count: { select: { items: true } } },
+    });
+    const bankQuestions = banks.reduce((sum, bank) => sum + bank._count.items, 0);
     const [questions, attempts, inProgress] = await Promise.all([
       examIds.length
         ? prisma.question.count({ where: { examId: { in: examIds } } })
@@ -430,6 +437,9 @@ async function getDeleteImpact(type, id) {
       `${classIds.length} lớp học và ${deletableIds.length} học sinh trong lớp sẽ bị xoá cùng toàn bộ bài làm.`,
       `${examIds.length} đề thi do giáo viên tạo (${questions} câu hỏi) sẽ bị xoá cùng toàn bộ điểm đã ghi.`,
     ];
+    if (banks.length) {
+      warnings.push(banks.length + ' ngân hàng và ' + bankQuestions + ' câu hỏi trong ngân hàng sẽ bị xoá.');
+    }
     if (sharedIds.length) {
       warnings.push(
         `${sharedIds.length} học sinh còn thuộc lớp khác sẽ được giữ hồ sơ, chỉ mất ghi danh ở lớp này.`
@@ -454,6 +464,8 @@ async function getDeleteImpact(type, id) {
         sharedStudents: sharedIds.length,
         attempts,
         exams: examIds.length,
+        banks: banks.length,
+        bankQuestions,
         questions,
         inProgress,
       },

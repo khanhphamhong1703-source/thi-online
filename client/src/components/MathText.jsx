@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-
-const MATH_SEGMENT_PATTERN =
-  /(\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$\$[\s\S]+?\$\$|\$[^\s$](?:[^$]*?[^\s$])?\$)/g;
+import { tokenizeRichText } from '../utils/richText';
 
 const renderedCache = new Map();
 let katexPromise = null;
+
+const TABLE_ALIGNMENTS = { left: 'text-left', center: 'text-center', right: 'text-right' };
 
 function hasMath(value) {
   const text = String(value ?? '');
@@ -24,13 +24,6 @@ function loadKatex() {
       });
   }
   return katexPromise;
-}
-
-function unwrapSegment(raw) {
-  if (raw.startsWith('$$')) return { expression: raw.slice(2, -2), displayMode: true };
-  if (raw.startsWith('\\[')) return { expression: raw.slice(2, -2), displayMode: true };
-  if (raw.startsWith('\\(')) return { expression: raw.slice(2, -2), displayMode: false };
-  return { expression: raw.slice(1, -1), displayMode: false };
 }
 
 function renderMath(katex, expression, displayMode) {
@@ -54,20 +47,113 @@ function renderMath(katex, expression, displayMode) {
   return html;
 }
 
-function splitSegments(text) {
-  const segments = [];
-  let cursor = 0;
-  for (const match of text.matchAll(MATH_SEGMENT_PATTERN)) {
-    if (match.index > cursor) {
-      segments.push({ type: 'text', content: text.slice(cursor, match.index) });
+function renderNodes(nodes, katex) {
+  return nodes.map((node, index) => {
+    switch (node.type) {
+      case 'strong':
+        return (
+          <strong key={index} className="font-semibold">
+            {renderNodes(node.children, katex)}
+          </strong>
+        );
+      case 'em':
+        return <em key={index}>{renderNodes(node.children, katex)}</em>;
+      case 'del':
+        return (
+          <del key={index} className="text-slate-500">
+            {renderNodes(node.children, katex)}
+          </del>
+        );
+      case 'code':
+        return (
+          <code
+            key={index}
+            className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[0.9em] text-slate-800"
+          >
+            {node.value}
+          </code>
+        );
+      case 'codeblock':
+        return (
+          <span
+            key={index}
+            className="my-2 block overflow-x-auto rounded-lg bg-slate-900 px-3 py-2 text-left font-mono text-[13px] leading-6 text-slate-100"
+          >
+            <code className="whitespace-pre">{node.value}</code>
+          </span>
+        );
+      case 'table': {
+        const columns = node.header.length;
+        const gridTemplateColumns = `repeat(${columns}, minmax(0, 1fr))`;
+        return (
+          <span
+            key={index}
+            role="table"
+            className="my-3 block overflow-x-auto rounded-lg border border-slate-200"
+          >
+            <span role="rowgroup" className="block min-w-full">
+              <span
+                role="row"
+                className="grid bg-slate-50"
+                style={{ gridTemplateColumns }}
+              >
+                {node.header.map((cell, cellIndex) => (
+                  <span
+                    key={cellIndex}
+                    role="columnheader"
+                    className={`border-b border-slate-200 px-3 py-2 text-sm font-semibold text-slate-900 ${
+                      TABLE_ALIGNMENTS[node.align[cellIndex]] || 'text-left'
+                    }`}
+                  >
+                    <span className="block whitespace-normal break-words">
+                      {renderNodes(cell, katex)}
+                    </span>
+                  </span>
+                ))}
+              </span>
+              {node.rows.map((row, rowIndex) => (
+                <span
+                  key={rowIndex}
+                  role="row"
+                  className="grid border-t border-slate-100"
+                  style={{ gridTemplateColumns }}
+                >
+                  {row.map((cell, cellIndex) => (
+                    <span
+                      key={cellIndex}
+                      role="cell"
+                      className={`px-3 py-2 text-sm text-slate-700 ${
+                        TABLE_ALIGNMENTS[node.align[cellIndex]] || 'text-left'
+                      }`}
+                    >
+                      <span className="block whitespace-normal break-words">
+                        {renderNodes(cell, katex)}
+                      </span>
+                    </span>
+                  ))}
+                </span>
+              ))}
+            </span>
+          </span>
+        );
+      }
+      case 'math': {
+        const html = katex
+          ? renderMath(katex, node.expression, node.displayMode)
+          : null;
+        if (!html) return <span key={index}>{node.raw}</span>;
+        return (
+          <span
+            key={index}
+            className={node.displayMode ? 'my-2 block overflow-x-auto' : undefined}
+            dangerouslySetInnerHTML={{ __html: html }}
+          />
+        );
+      }
+      default:
+        return node.value;
     }
-    segments.push({ type: 'math', raw: match[0], ...unwrapSegment(match[0]) });
-    cursor = match.index + match[0].length;
-  }
-  if (cursor < text.length) {
-    segments.push({ type: 'text', content: text.slice(cursor) });
-  }
-  return segments;
+  });
 }
 
 export default function MathText({ value, className = '' }) {
@@ -92,28 +178,11 @@ export default function MathText({ value, className = '' }) {
       .catch(() => {});
   }, [needsMath, katex]);
 
-  const parts = useMemo(() => {
-    if (!needsMath) return [{ type: 'text', content: text }];
-    return splitSegments(text).map((segment) => {
-      if (segment.type !== 'math' || !katex) return segment;
-      const html = renderMath(katex, segment.expression, segment.displayMode);
-      return html ? { ...segment, html } : segment;
-    });
-  }, [text, needsMath, katex]);
+  const nodes = useMemo(() => tokenizeRichText(text), [text]);
 
   return (
-    <span className={className}>
-      {parts.map((part, index) =>
-        part.type === 'math' && part.html ? (
-          <span
-            key={index}
-            className={part.displayMode ? 'my-2 block overflow-x-auto' : undefined}
-            dangerouslySetInnerHTML={{ __html: part.html }}
-          />
-        ) : (
-          <span key={index}>{part.type === 'math' ? part.expression : part.content}</span>
-        )
-      )}
+    <span className={`whitespace-pre-wrap break-words ${className}`.trim()}>
+      {renderNodes(nodes, katex)}
     </span>
   );
 }

@@ -10,12 +10,14 @@ import {
   Upload,
   Wand2,
 } from 'lucide-react';
+import { LEVELS } from '../../utils/examQuestions';
 import Modal from '../Modal';
 import Button from '../Button';
 import Badge from '../Badge';
 import { examApi } from '../../api/exams';
 import { getErrorMessage } from '../../api/client';
 import { parseQuestionText, QUESTION_IMPORT_TEMPLATE } from '../../utils/questionImport';
+import MathText from '../MathText';
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const OPTION_LETTERS = ['A', 'B', 'C', 'D'];
@@ -25,7 +27,10 @@ export default function ImportQuestionsModal({
   onClose,
   onImport,
   existingCount = 0,
+  bankMode = false,
+  saving = false,
 }) {
+  const [defaultLevel, setDefaultLevel] = useState('NB');
   const inputRef = useRef(null);
   const [text, setText] = useState('');
   const [fileName, setFileName] = useState('');
@@ -78,31 +83,41 @@ export default function ImportQuestionsModal({
     }
   };
 
+  const template = bankMode
+    ? QUESTION_IMPORT_TEMPLATE
+        .replace('Điểm: 1', 'Mức độ: NB\nNhóm: Bài 9–14')
+        .replace('Điểm: 1', 'Mức độ: TH\nNhóm: Bài 9–14')
+        .replace('Điểm: 2', 'Mức độ: VD\nNhóm: Bài 1–8')
+    : QUESTION_IMPORT_TEMPLATE;
   const insertTemplate = () => {
     setText((current) =>
-      current.trim() ? `${current.trim()}\n\n${QUESTION_IMPORT_TEMPLATE}` : QUESTION_IMPORT_TEMPLATE
+      current.trim() ? `${current.trim()}\n\n${template}` : template
     );
   };
 
   const handleImport = () => {
     if (!validQuestions.length) return;
-    onImport(validQuestions, { replace: replaceExisting });
+    const selected = bankMode
+      ? validQuestions.map(question => ({ ...question, level: question.level || defaultLevel }))
+      : validQuestions;
+    onImport(selected, { replace: replaceExisting });
   };
 
   return (
     <Modal
       open={open}
-      onClose={uploading ? undefined : onClose}
+      onClose={uploading || saving ? undefined : onClose}
       title="Nhập câu hỏi từ Word/Text"
       description="Tải file hoặc dán văn bản, chỉnh sửa ở cột trái và kiểm tra câu hỏi ở cột phải trước khi thêm."
       size="2xl"
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={uploading}>
+          <Button variant="secondary" onClick={onClose} disabled={uploading || saving}>
             Hủy
           </Button>
           <Button
             onClick={handleImport}
+            loading={saving}
             icon={Plus}
             disabled={validQuestions.length === 0 || uploading}
           >
@@ -113,12 +128,26 @@ export default function ImportQuestionsModal({
         </>
       }
     >
+      {bankMode && (
+        <label className="mb-4 flex flex-wrap items-center gap-2 text-sm">
+          Mức mặc định cho câu thiếu dòng “Mức độ”
+          <select className="rounded-lg border p-2" value={defaultLevel} onChange={event => setDefaultLevel(event.target.value)}>
+            {Object.entries(LEVELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </select>
+        </label>
+      )}
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="min-w-0">
           <div className="mb-2 flex items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-semibold text-slate-900">Văn bản nguồn</h3>
               <p className="text-xs text-slate-500">Hỗ trợ Word .docx và .txt, tối đa 5MB.</p>
+              <p className="text-xs leading-5 text-slate-500">
+                Giữ nguyên xuống dòng; hỗ trợ <code>**đậm**</code>, <code>*nghiêng*</code>,{' '}
+                <code>`mã`</code>, khối mã bằng <code>```</code>, bảng dạng{' '}
+                <code>| ... |</code> và công thức <code>$...$</code>. Với ngân hàng, thêm dòng{' '}
+                <code>Nhóm: Bài 9–14</code> để chia nhóm khi rút câu.
+              </p>
             </div>
             <div className="flex items-center gap-1">
               <button
@@ -193,7 +222,7 @@ export default function ImportQuestionsModal({
               onChange={(event) => setText(event.target.value)}
               rows={12}
               spellCheck={false}
-              placeholder={`Dán nội dung câu hỏi tại đây...\n\n${QUESTION_IMPORT_TEMPLATE}`}
+              placeholder={`Dán nội dung câu hỏi tại đây...\n\n${template}`}
               className="block h-[320px] w-full resize-y border-0 bg-white px-3 py-3 font-mono text-base leading-6 text-slate-800 placeholder:text-slate-400 focus:outline-none sm:h-[400px] sm:text-[13px]"
             />
             <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/60 px-3 py-1.5 text-xs text-slate-500">
@@ -279,8 +308,13 @@ export default function ImportQuestionsModal({
                           >
                             {index + 1}
                           </span>
-                          <p className="min-w-0 text-sm font-medium leading-5 text-slate-800">
-                            {question.content || '(Thiếu nội dung câu hỏi)'}
+                          <p className="min-w-0 break-words text-sm font-medium leading-5 text-slate-800">
+                            {bankMode && <span className="mr-2 text-brand-600">{LEVELS[question.level || defaultLevel]}</span>}
+                            {question.content ? (
+                              <MathText value={question.content} />
+                            ) : (
+                              '(Thiếu nội dung câu hỏi)'
+                            )}
                           </p>
                         </div>
                         {valid ? (
@@ -302,7 +336,13 @@ export default function ImportQuestionsModal({
                               }
                             >
                               <span className="font-bold">{statementIndex + 1}.</span>
-                              <span className="flex-1">{statement.content || '—'}</span>
+                              <span className="min-w-0 flex-1 break-words">
+                                {statement.content ? (
+                                  <MathText value={statement.content} />
+                                ) : (
+                                  '—'
+                                )}
+                              </span>
                               <Badge variant={statement.correct ? 'active' : 'neutral'}>
                                 {statement.correct ? 'Đúng' : 'Sai'}
                               </Badge>
@@ -328,7 +368,7 @@ export default function ImportQuestionsModal({
                               }
                             >
                               <span className="font-bold">{OPTION_LETTERS[optionIndex]}.</span>{' '}
-                              {option || '—'}
+                              {option ? <MathText value={option} /> : '—'}
                             </div>
                           ))}
                         </div>
@@ -340,8 +380,9 @@ export default function ImportQuestionsModal({
                             Phần {question.section}
                           </Badge>
                           <span>Dòng {question.lineNumber}</span>
+                          {question.topic ? <span>· {question.topic}</span> : null}
                         </span>
-                        <span>{question.points} điểm</span>
+                        {!bankMode && <span>{question.points} điểm</span>}
                       </div>
 
                       {question.errors.length ? (

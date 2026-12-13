@@ -2,6 +2,8 @@ const { z } = require('zod');
 const prisma = require('../../config/prisma');
 const ApiError = require('../../utils/ApiError');
 
+const { bankSchema, bankItemSchema, drawPlanSchema } = require('../exams/exam.validation');
+
 const BACKUP_FORMAT = 'vieexam-backup';
 const BACKUP_VERSION = 1;
 
@@ -67,6 +69,9 @@ const examSchema = z.object({
   shuffleOptions: z.boolean(),
   maxAttempts: z.number().int().nonnegative(),
   showScore: z.boolean(),
+  drawPlan: drawPlanSchema.nullable().optional(),
+  frozenAt: date.nullable().optional(),
+  keyHistory: z.array(z.any()).nullable().optional(),
   sectionTitles: z.record(z.string(), z.string()).nullable().optional(),
   trueFalseScores: z.array(z.number().nonnegative()).length(4).nullable().optional(),
   searchText: z.string(),
@@ -95,6 +100,10 @@ const questionSchema = z.object({
   imageUrl: z.string().nullable().optional(),
   points: z.number().nonnegative(),
   section: z.enum(['I', 'II', 'III']),
+  sourceId: objectId.nullable().optional(),
+  level: nullableText,
+  topic: nullableText,
+  fullCredit: z.boolean().default(false),
   order: z.number().int().nonnegative(),
   examId: objectId,
   createdAt: date,
@@ -133,6 +142,12 @@ const backupSchema = z.object({
     classes: z.array(classSchema),
     students: z.array(studentSchema),
     enrollments: z.array(enrollmentSchema),
+    questionBanks: z.array(bankSchema.extend({
+      id: objectId, teacherId: objectId, createdAt: date, updatedAt: date,
+    })).default([]),
+    bankQuestions: z.array(bankItemSchema.extend({
+      id: objectId, bankId: objectId, createdAt: date, updatedAt: date,
+    })).default([]),
     exams: z.array(examSchema),
     questions: z.array(questionSchema),
     examAttempts: z.array(attemptSchema),
@@ -201,7 +216,15 @@ function validateRelations(data) {
     ensureReference(classIds, enrollment.classId, 'lớp của ghi danh');
     ensureReference(studentIds, enrollment.studentId, 'học sinh của ghi danh');
   }
+  const banks = new Map(data.questionBanks.map(bank => [bank.id, bank]));
+  ensureUnique(data.questionBanks, bank => bank.id, 'ID ngân hàng');
+  ensureUnique(data.bankQuestions, item => item.id, 'ID câu hỏi ngân hàng');
+  for (const bank of data.questionBanks) ensureReference(userIds, bank.teacherId, 'giáo viên của ngân hàng');
+  for (const item of data.bankQuestions) ensureReference(banks, item.bankId, 'ngân hàng câu hỏi');
   for (const exam of data.exams) {
+    if (exam.drawPlan && banks.get(exam.drawPlan.bankId)?.teacherId !== exam.teacherId) {
+      throw new ApiError(422, 'Ngân hàng không thuộc giáo viên của ca thi');
+    }
     ensureReference(userIds, exam.teacherId, 'giáo viên của đề');
     if (exam.classId) {
       ensureReference(classIds, exam.classId, 'lớp chính của đề');
@@ -224,7 +247,7 @@ function validateRelations(data) {
 }
 
 async function exportBackup() {
-  const [users, classes, students, enrollments, exams, questions, examAttempts] =
+  const [users, classes, students, enrollments, exams, questions, examAttempts, questionBanks, bankQuestions] =
     await Promise.all([
       prisma.user.findMany({ orderBy: { createdAt: 'asc' } }),
       prisma.class.findMany({ orderBy: { createdAt: 'asc' } }),
@@ -233,9 +256,11 @@ async function exportBackup() {
       prisma.exam.findMany({ orderBy: { createdAt: 'asc' } }),
       prisma.question.findMany({ orderBy: { order: 'asc' } }),
       prisma.examAttempt.findMany({ orderBy: { startedAt: 'asc' } }),
+      prisma.questionBank.findMany(),
+      prisma.bankQuestion.findMany(),
     ]);
 
-  const data = { users, classes, students, enrollments, exams, questions, examAttempts };
+  const data = { users, classes, students, enrollments, exams, questions, examAttempts, questionBanks, bankQuestions };
 
   return {
     format: BACKUP_FORMAT,
@@ -252,6 +277,8 @@ async function createAll(tx, data) {
   for (const student of data.students) await tx.student.create({ data: student });
   for (const classroom of data.classes) await tx.class.create({ data: classroom });
   for (const enrollment of data.enrollments) await tx.enrollment.create({ data: enrollment });
+  for (const bank of data.questionBanks) await tx.questionBank.create({ data: bank });
+  for (const item of data.bankQuestions) await tx.bankQuestion.create({ data: item });
   for (const exam of data.exams) await tx.exam.create({ data: exam });
   for (const question of data.questions) await tx.question.create({ data: question });
   for (const attempt of data.examAttempts) await tx.examAttempt.create({ data: attempt });
@@ -286,6 +313,12 @@ async function mergeAll(tx, data) {
       create: enrollment,
     });
   }
+  for (const bank of data.questionBanks) {
+    await tx.questionBank.upsert({ where: { id: bank.id }, update: stripIds(bank), create: bank });
+  }
+  for (const item of data.bankQuestions) {
+    await tx.bankQuestion.upsert({ where: { id: item.id }, update: stripIds(item), create: item });
+  }
   for (const exam of data.exams) {
     await tx.exam.upsert({
       where: { id: exam.id },
@@ -313,6 +346,8 @@ async function replaceAll(tx, data) {
   await tx.refreshToken.deleteMany();
   await tx.examAttempt.deleteMany();
   await tx.question.deleteMany();
+  await tx.bankQuestion.deleteMany();
+  await tx.questionBank.deleteMany();
   await tx.enrollment.deleteMany();
   await tx.exam.deleteMany();
   await tx.class.deleteMany();

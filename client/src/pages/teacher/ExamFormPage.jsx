@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -43,6 +43,12 @@ import {
   toQuestionPayload,
   validateQuestionDraft,
 } from '../../utils/examQuestions';
+import DrawMatrix, {
+  matrixSummary,
+  matrixError,
+  makeGroup,
+  normalizePlan,
+} from '../../components/teacher/DrawMatrix';
 import FormField from '../../components/FormField';
 import Input from '../../components/Input';
 import Textarea from '../../components/Textarea';
@@ -80,6 +86,17 @@ export default function ExamFormPage({ mode }) {
   const navigate = useNavigate();
   const toast = useToast();
   const initialWindow = useMemo(() => defaultExamWindow(), []);
+  const [params] = useSearchParams();
+  const initialBank = params.get('bank') || '';
+  const [banks, setBanks] = useState(null);
+  const [bankError, setBankError] = useState('');
+  const [random, setRandom] = useState(Boolean(initialBank));
+  const [frozen, setFrozen] = useState(false);
+  const [plan, setPlan] = useState(() => ({
+    bankId: initialBank,
+    points: { I: 0.25, III: 0.5 },
+    groups: [makeGroup()],
+  }));
   const [classes, setClasses] = useState([]);
   const [questions, setQuestions] = useState([]);
   const [imageUploads, setImageUploads] = useState({});
@@ -138,7 +155,11 @@ export default function ExamFormPage({ mode }) {
   const selectedClassLabel = selectedClasses.length
     ? selectedClasses.map((classroom) => classroom.name).join(', ')
     : 'Chưa gán lớp';
-  const totalPoints = questions.reduce((sum, question) => sum + (Number(question.points) || 0), 0);
+  const summary = random ? matrixSummary(plan, trueFalseScores) : [];
+  const questionCount = random ? summary.reduce((sum, row) => sum + row.count, 0) : questions.length;
+  const totalPoints = Math.round((random ? summary : questions).reduce(
+    (sum, question) => sum + (Number(question.points) || 0), 0
+  ) * 100) / 100;
   const setupComplete = Boolean(
     watchedTitle?.trim() && watchedSubject?.trim()
   );
@@ -197,9 +218,11 @@ export default function ExamFormPage({ mode }) {
       .then(([classResponse, examResponse]) => {
         if (!active) return;
         setClasses(classResponse.data.data || []);
-
         if (isEdit) {
           const exam = examResponse.data.data;
+          setRandom(Boolean(exam.drawPlan));
+          setFrozen(Boolean(exam.frozenAt));
+          if (exam.drawPlan) setPlan(normalizePlan(exam.drawPlan));
           reset({
             title: exam.title,
             subject: exam.subject,
@@ -219,7 +242,7 @@ export default function ExamFormPage({ mode }) {
           const loadedScores = normalizeTrueFalseScores(exam.trueFalseScores);
           setTrueFalseScores(loadedScores.map(String));
           const loadedQuestions = sortQuestionsBySection(
-            (exam.questions || []).map(draftFromExamQuestion)
+            (exam.drawPlan ? [] : exam.questions || []).map(draftFromExamQuestion)
           );
           setQuestions(loadedQuestions);
           const loadedTotals = getSectionPoints(loadedQuestions);
@@ -243,6 +266,23 @@ export default function ExamFormPage({ mode }) {
       active = false;
     };
   }, [id, isEdit, reset]);
+
+  useEffect(() => {
+    if (!random || banks) return undefined;
+    let active = true;
+    setBankError('');
+    examApi.banks().then(({ data }) => {
+      if (!active) return;
+      setBanks(data.data);
+      if (!isEdit && initialBank) {
+        const selected = data.data.find(item => item.id === initialBank);
+        if (selected) setValue('subject', selected.subject);
+      }
+    }).catch(reason => {
+      if (active) setBankError(getErrorMessage(reason));
+    });
+    return () => { active = false; };
+  }, [random, banks, initialBank, isEdit, setValue]);
 
   const scrollToQuestion = (clientId) => {
     window.setTimeout(() => {
@@ -490,7 +530,7 @@ export default function ExamFormPage({ mode }) {
         question.section === 'III'
           ? splitShortAnswer(question.correctText)
           : ['', '', '', ''],
-      points: question.points,
+      points: question.section === 'II' ? Number(trueFalseScores[3]) : question.points,
     }));
     const baseQuestions = replace
       ? []
@@ -532,20 +572,30 @@ export default function ExamFormPage({ mode }) {
     setSubmitError('');
     const scoreValues = trueFalseScores.map((score) => Number(score));
     if (
-      scoreValues.some((score) => !Number.isFinite(score) || score < 0) ||
+      scoreValues.some((score, i) => trueFalseScores[i] === '' || !Number.isFinite(score) ||
+        score < 0 || score > 100 || (i && score < scoreValues[i - 1])) ||
       scoreValues[3] <= 0
     ) {
-      setActiveTab('settings');
-      setSubmitError('Điểm các mức Đúng/Sai không hợp lệ. Mức 4/4 phải lớn hơn 0.');
+      setActiveTab('questions');
+      setSubmitError('Điểm Đúng/Sai phải tăng hoặc giữ nguyên. Mức 4/4 phải lớn hơn 0.');
       return;
     }
-    if (!questions.length) {
+    if (random && !frozen) {
+      const selected = banks?.find(bank => bank.id === plan.bankId);
+      const message = matrixError(plan, selected);
+      if (message) {
+        setActiveTab('questions');
+        setSubmitError(message);
+        return;
+      }
+    }
+    if (!random && !questions.length) {
       setActiveTab('questions');
       setSubmitError('Đề thi cần ít nhất một câu hỏi trước khi lưu.');
       return;
     }
-    const validation = validateQuestions();
-    if (!validation.valid) {
+    const validation = random ? null : validateQuestions();
+    if (validation && !validation.valid) {
       setActiveTab('questions');
       setSubmitError('Vui lòng kiểm tra lại nội dung và đáp án của các câu hỏi.');
       const firstQuestion = questions[validation.firstIndex];
@@ -570,7 +620,8 @@ export default function ExamFormPage({ mode }) {
         showScore: Boolean(values.showScore),
         trueFalseScores: scoreValues,
         sectionTitles: SECTION_TITLES,
-        questions: questions.map((question) => toQuestionPayload(question, scoreValues)),
+        drawPlan: random && !frozen ? plan : undefined,
+        questions: random ? undefined : questions.map((question) => toQuestionPayload(question, scoreValues)),
       };
 
       const response = isEdit
@@ -616,7 +667,7 @@ export default function ExamFormPage({ mode }) {
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-semibold text-slate-900">Bảng câu hỏi</h3>
           <div className="flex items-center gap-2">
-            <Badge variant="info">{questions.length}</Badge>
+            <Badge variant="info">{questionCount}</Badge>
             <button
               type="button"
               onClick={() => setMobileNavOpen(false)}
@@ -725,7 +776,7 @@ export default function ExamFormPage({ mode }) {
             }
           >
             <ListChecks className="h-4 w-4" />
-            Câu hỏi
+            {random ? 'Ma trận' : 'Câu hỏi'}
             <span
               className={
                 activeTab === 'questions'
@@ -733,12 +784,34 @@ export default function ExamFormPage({ mode }) {
                   : 'rounded-full bg-slate-100 px-1.5 text-xs text-slate-500'
               }
             >
-              {questions.length}
+              {questionCount}
             </span>
           </button>
         </div>
 
-        {activeTab === 'questions' ? (
+        {activeTab === 'questions' && !isEdit && (
+          <div className="mb-4 flex flex-wrap gap-2">
+            <Button aria-pressed={!random} variant={random ? 'secondary' : 'primary'}
+              onClick={() => { setRandom(false); setSubmitError(''); }}>Đề cố định</Button>
+            <Button aria-pressed={random} variant={random ? 'primary' : 'secondary'}
+              onClick={() => { setRandom(true); setSubmitError(''); }}>Rút từ ngân hàng</Button>
+          </div>
+        )}
+        {activeTab === 'questions' && random && !banks ? (
+          bankError ? <p className="surface p-5 text-rose-700">{bankError}</p> :
+            <LoadingState label="Đang tải ngân hàng..." />
+        ) : activeTab === 'questions' && random ? (
+          <DrawMatrix banks={banks} plan={plan} frozen={frozen} examId={id}
+            title={watchedTitle} duration={watchedDuration} scores={trueFalseScores}
+            onScore={updateTrueFalseScore} onChange={next => {
+              setPlan(next);
+              setSubmitError('');
+              if (next.bankId !== plan.bankId) {
+                const selected = banks.find(bank => bank.id === next.bankId);
+                if (selected) setValue('subject', selected.subject);
+              }
+            }} />
+        ) : activeTab === 'questions' ? (
           <div>
             {activeAttemptCount > 0 ? (
               <div className="mb-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800">
@@ -754,7 +827,7 @@ export default function ExamFormPage({ mode }) {
               <div className="min-w-0">
                 <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                   <p className="text-xs font-medium text-slate-500">
-                    {questions.length} câu · {totalPoints} điểm
+                    {questionCount} câu · {totalPoints} điểm
                   </p>
                   <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
                     <Button
@@ -765,7 +838,7 @@ export default function ExamFormPage({ mode }) {
                       onClick={() => setMobileNavOpen(true)}
                       className="lg:hidden"
                     >
-                      Bảng câu hỏi ({questions.length})
+                      Bảng câu hỏi ({questionCount})
                     </Button>
                     <Button
                       type="button"
@@ -1002,6 +1075,12 @@ export default function ExamFormPage({ mode }) {
                                           })
                                         }
                                       />
+                                      <p className="mt-1 text-[11px] leading-5 text-slate-500">
+                                        Xuống dòng được giữ nguyên. Hỗ trợ Markdown:{' '}
+                                        <code>**đậm**</code>, <code>*nghiêng*</code>,{' '}
+                                        <code>`mã`</code>, khối mã bằng <code>```</code>, công thức{' '}
+                                        <code>$...$</code>, bảng dạng <code>| ... |</code>.
+                                      </p>
                                       {questionError.content ? (
                                         <p className="mt-1 text-xs font-medium text-rose-600">
                                           {questionError.content}
@@ -1530,7 +1609,7 @@ export default function ExamFormPage({ mode }) {
           <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-slate-900">
-                {questions.length} câu · {totalPoints} điểm
+                {questionCount} câu · {totalPoints} điểm
               </p>
               <p className="truncate text-[11px] text-slate-500">
                 {watchedTitle?.trim() || 'Đề thi chưa có tên'} · {selectedClassLabel}

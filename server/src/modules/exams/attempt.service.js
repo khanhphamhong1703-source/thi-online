@@ -1,3 +1,4 @@
+const bank = require('./bank.service');
 const jwt = require('jsonwebtoken');
 const prisma = require('../../config/prisma');
 const env = require('../../config/env');
@@ -9,6 +10,7 @@ const {
   ATTEMPT_STATUS,
   getExamPhase,
   calculateTotals,
+  examTotals,
   shuffleArray,
   normalizeAnswers,
   roundScore,
@@ -37,7 +39,10 @@ const ARCHIVED_CLASS_MESSAGE =
 const publicExamInclude = {
   class: { select: publicClassSelect },
   teacher: { select: { fullName: true } },
-  questions: { select: { id: true, points: true }, orderBy: { order: 'asc' } },
+  questions: {
+    where: { OR: [{ sourceId: null }, { sourceId: { isSet: false } }] },
+    select: { section: true, points: true },
+  },
 };
 
 const attemptInclude = {
@@ -48,7 +53,6 @@ const attemptInclude = {
     include: {
       class: { select: publicClassSelect },
       teacher: { select: { fullName: true } },
-      questions: { orderBy: { order: 'asc' } },
     },
   },
 };
@@ -61,7 +65,7 @@ function signAttemptToken(attemptId) {
 
 function publicExamSummary(exam, classes = []) {
   const trueFalseScores = normalizeTrueFalseScores(exam.trueFalseScores);
-  const totals = calculateTotals(exam.questions || [], trueFalseScores);
+  const totals = examTotals(exam);
   const activeClasses = classes.filter((classroom) => !classroom.isArchived);
   const primaryClass =
     exam.class && !exam.class.isArchived ? exam.class : activeClasses[0];
@@ -278,9 +282,11 @@ function buildAttemptSummary(attempt) {
   };
 }
 
-function buildExamSummary(exam) {
-  const trueFalseScores = normalizeTrueFalseScores(exam.trueFalseScores);
-  const totals = calculateTotals(exam.questions, trueFalseScores);
+function buildExamSummary(attempt) {
+  const { exam } = attempt;
+  const trueFalseScores = normalizeTrueFalseScores(attempt.trueFalseScoresSnapshot ?? exam.trueFalseScores);
+  const questions = Array.isArray(attempt.questionSnapshot) ? attempt.questionSnapshot : exam.questions;
+  const totals = calculateTotals(questions, trueFalseScores);
   return {
     id: exam.id,
     title: exam.title,
@@ -359,7 +365,7 @@ function buildTakingView(attempt) {
 
   return {
     attempt: buildAttemptSummary(attempt),
-    exam: buildExamSummary(attempt.exam),
+    exam: buildExamSummary(attempt),
     student: attempt.student,
     questions,
     answers: normalizeAnswers(attempt.answers),
@@ -371,7 +377,7 @@ function buildResultView(attempt) {
   const showScore = attempt.exam.showScore;
   return {
     attempt: buildAttemptSummary(attempt),
-    exam: buildExamSummary(attempt.exam),
+    exam: buildExamSummary(attempt),
     student: attempt.student,
     showScore,
     serverTime: new Date().toISOString(),
@@ -386,6 +392,11 @@ async function getAttemptContext(attemptId, db = prisma) {
   if (!attempt) {
     throw new ApiError(404, 'Không tìm thấy phiên làm bài');
   }
+  if (!Array.isArray(attempt.questionSnapshot)) {
+    attempt.exam.questions = await db.question.findMany({
+      where: { examId: attempt.examId }, orderBy: { order: 'asc' },
+    });
+  }
   return { ...attempt, attemptNumber: await getAttemptNumber(attempt, db) };
 }
 
@@ -396,14 +407,37 @@ async function finalizeAttempt(attemptId, answers) {
   });
 }
 
+// Keep the prompt and option positions seen by this student when correcting a key.
+function applyKey(original, current) {
+  if (!current || original.section !== current.section) return original;
+  const question = { ...original, points: current.points, fullCredit: Boolean(current.fullCredit) };
+  if (original.section === 'II') {
+    question.statements = normalizeStatements(original.statements).map((item, i) => ({
+      ...item, correct: current.statements[i].correct,
+    }));
+  } else if (original.section === 'III') {
+    question.correctText = current.correctText;
+  } else {
+    question.correctOption = current.correctOption;
+  }
+  return question;
+}
+
 async function finalizeAttemptInTransaction(transaction, attempt, answers) {
   if (attempt.status !== ATTEMPT_STATUS.IN_PROGRESS) {
     return attempt;
   }
 
-  const questions = Array.isArray(attempt.questionSnapshot)
+  let questions = Array.isArray(attempt.questionSnapshot)
     ? attempt.questionSnapshot
     : attempt.exam.questions;
+  if (attempt.exam.drawPlan) {
+    const keys = await transaction.question.findMany({
+      where: { examId: attempt.examId, id: { in: attempt.questionOrder } },
+    });
+    const current = new Map(keys.map(q => [q.id, q]));
+    questions = questions.map(q => applyKey(q, current.get(q.id)));
+  }
   const autoSubmitted = attemptExpired(attempt);
   const safeAnswers = sanitizeAnswers(
     autoSubmitted ? attempt.answers : answers ?? attempt.answers,
@@ -440,6 +474,7 @@ async function finalizeAttemptInTransaction(transaction, attempt, answers) {
     },
     data: {
       answers: safeAnswers,
+      questionSnapshot: attempt.exam.drawPlan ? questions : undefined,
       status: autoSubmitted ? ATTEMPT_STATUS.AUTO_SUBMITTED : ATTEMPT_STATUS.SUBMITTED,
       score: roundScore(score),
       maxScore: roundScore(maxScore),
@@ -494,7 +529,7 @@ async function finalizeExpiredAttempts({ examId } = {}) {
   }
 }
 
-async function regradeExamAttempts(examId) {
+async function regradeExamAttempts(examId, questionId) {
   await finalizeExpiredAttempts({ examId });
   const exam = await prisma.exam.findUnique({
     where: { id: examId },
@@ -509,6 +544,7 @@ async function regradeExamAttempts(examId) {
   const attempts = await prisma.examAttempt.findMany({
     where: {
       examId,
+      ...(questionId ? { questionOrder: { has: questionId } } : {}),
       status: { in: [ATTEMPT_STATUS.SUBMITTED, ATTEMPT_STATUS.AUTO_SUBMITTED] },
     },
     select: {
@@ -516,6 +552,8 @@ async function regradeExamAttempts(examId) {
       answers: true,
       questionOrder: true,
       questionSnapshot: true,
+      trueFalseScoresSnapshot: true,
+      updatedAt: true,
     },
   });
 
@@ -527,9 +565,16 @@ async function regradeExamAttempts(examId) {
         : Array.isArray(attempt.questionSnapshot)
           ? attempt.questionSnapshot.map((question) => question.id)
           : [];
-    const questions = order
-      .map((questionId) => currentQuestions.get(questionId))
-      .filter(Boolean);
+    const snapshot = Array.isArray(attempt.questionSnapshot) ? attempt.questionSnapshot : [];
+    const originals = new Map(snapshot.map(question => [question.id, question]));
+    const scale = questionId ? attempt.trueFalseScoresSnapshot ?? trueFalseScores : trueFalseScores;
+    const questions = order.map(id => {
+      const original = originals.get(id);
+      const current = currentQuestions.get(id);
+      if (!original) return current && snapshotQuestion(current);
+      if (questionId && id !== questionId) return original;
+      return applyKey(original, current);
+    }).filter(Boolean);
     if (!questions.length) continue;
 
     const safeAnswers = sanitizeAnswers(attempt.answers, questions);
@@ -538,22 +583,26 @@ async function regradeExamAttempts(examId) {
     let maxScore = 0;
     let correctCount = 0;
     for (const question of questions) {
-      const grade = gradeQuestion(question, answerMap.get(question.id), trueFalseScores);
+      const grade = gradeQuestion(question, answerMap.get(question.id), scale);
       maxScore += grade.maxPoints;
       score += grade.earnedPoints;
       if (grade.isCorrect) correctCount += 1;
     }
 
-    await prisma.examAttempt.update({
-      where: { id: attempt.id },
+    const result = await prisma.examAttempt.updateMany({
+      where: { id: attempt.id, updatedAt: attempt.updatedAt },
       data: {
-        answers: safeAnswers,
+        questionSnapshot: questions,
+        trueFalseScoresSnapshot: scale,
         score: roundScore(score),
         maxScore: roundScore(maxScore),
         correctCount,
       },
     });
-    regraded += 1;
+    if (!result.count && await prisma.examAttempt.count({ where: { id: attempt.id } })) {
+      throw new ApiError(409, 'Bài làm vừa được cập nhật. Vui lòng chấm lại để áp dụng đáp án mới nhất.');
+    }
+    regraded += result.count;
   }
 
   return regraded;
@@ -578,11 +627,28 @@ async function finalizeOrResumeAttempt(transaction, attempt) {
 }
 
 async function startAttempt(examId, identity) {
-  const created = await withTransactionRetry((transaction) =>
-    startAttemptInTransaction(transaction, examId, identity)
+  const created = await withTransactionRetry(
+    transaction => startAttemptInTransaction(transaction, examId, identity),
+    { retries: 7, timeout: 20000 }
   );
   const view = await getAttemptForStudent(created.id);
   return { token: signAttemptToken(created.id), ...view };
+}
+
+function snapshotQuestion(question) {
+  return {
+    id: question.id,
+    content: question.content,
+    imageUrl: question.imageUrl || null,
+    section: question.section,
+    options: question.options,
+    correctOption: question.correctOption,
+    statements: normalizeStatements(question.statements),
+    correctText: question.correctText || '',
+    points: question.points,
+    fullCredit: Boolean(question.fullCredit),
+    order: question.order,
+  };
 }
 
 async function startAttemptInTransaction(transaction, examId, { studentCode, accessCode }) {
@@ -591,7 +657,6 @@ async function startAttemptInTransaction(transaction, examId, { studentCode, acc
     include: {
       class: { select: publicClassSelect },
       teacher: { select: { fullName: true } },
-      questions: { orderBy: { order: 'asc' } },
     },
   });
   if (!exam) {
@@ -640,7 +705,7 @@ async function startAttemptInTransaction(transaction, examId, { studentCode, acc
   const attempts = await transaction.examAttempt.findMany({
     where: { examId, studentId: student.id },
     orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
-    include: attemptInclude,
+    select: { id: true, status: true, questionOrder: true },
   });
 
   const inProgress = attempts.find(
@@ -648,7 +713,7 @@ async function startAttemptInTransaction(transaction, examId, { studentCode, acc
   );
 
   if (inProgress) {
-    return finalizeOrResumeAttempt(transaction, inProgress);
+    return finalizeOrResumeAttempt(transaction, await getAttemptContext(inProgress.id, transaction));
   }
 
   if (exam.maxAttempts > 0 && attempts.length >= exam.maxAttempts) {
@@ -661,6 +726,20 @@ async function startAttemptInTransaction(transaction, examId, { studentCode, acc
   );
   if (expiresAt <= now) {
     throw new ApiError(400, 'Ca thi đã kết thúc');
+  }
+
+  if (exam.drawPlan) {
+    await bank.freezePool(transaction, exam);
+    const candidates = await transaction.question.findMany({
+      where: { examId }, select: { id: true, order: true, level: true, section: true, topic: true },
+    });
+    const prior = new Set(attempts.flatMap(item => item.questionOrder));
+    const selected = bank.draw(exam.drawPlan, candidates, prior);
+    exam.questions = await transaction.question.findMany({
+      where: { examId, id: { in: selected.map(q => q.id) } }, orderBy: { order: 'asc' },
+    });
+  } else {
+    exam.questions = await transaction.question.findMany({ where: { examId }, orderBy: { order: 'asc' } });
   }
 
   const sectionOrder = ['I', 'II', 'III'];
@@ -691,18 +770,7 @@ async function startAttemptInTransaction(transaction, examId, { studentCode, acc
       answers: [],
       questionOrder,
       optionOrders: buildOptionOrders(exam),
-      questionSnapshot: exam.questions.map((question) => ({
-        id: question.id,
-        content: question.content,
-        imageUrl: question.imageUrl || null,
-        section: question.section,
-        options: question.options,
-        correctOption: question.correctOption,
-        statements: normalizeStatements(question.statements),
-        correctText: question.correctText || '',
-        points: question.points,
-        order: question.order,
-      })),
+      questionSnapshot: exam.questions.map(snapshotQuestion),
       trueFalseScoresSnapshot: normalizeTrueFalseScores(exam.trueFalseScores),
       expiresAt,
     },

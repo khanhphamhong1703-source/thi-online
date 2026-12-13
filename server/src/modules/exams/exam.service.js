@@ -1,3 +1,4 @@
+const bank = require('./bank.service');
 const prisma = require('../../config/prisma');
 const ApiError = require('../../utils/ApiError');
 const { getAttemptNumber, getAttemptNumberMap } = require('./attempt-number');
@@ -14,6 +15,7 @@ const {
   generateAccessCode,
   getExamPhase,
   calculateTotals,
+  examTotals,
   normalizeAnswers,
 } = require('./exam.utils');
 const {
@@ -142,9 +144,8 @@ async function generateUniqueAccessCode() {
 }
 
 function decorateExam(exam, now = new Date()) {
-  const questions = exam.questions || [];
   const trueFalseScores = normalizeTrueFalseScores(exam.trueFalseScores);
-  const totals = calculateTotals(questions, trueFalseScores);
+  const totals = examTotals(exam);
   return {
     ...exam,
     trueFalseScores,
@@ -181,7 +182,7 @@ async function listExams(teacherId, { page, limit, search, classId }) {
       where,
       include: {
         class: { select: classSelect },
-        questions: { select: { points: true } },
+        questions: { where: { OR: [{ sourceId: null }, { sourceId: { isSet: false } }] }, select: { section: true, points: true } },
         _count: { select: { attempts: true } },
       },
       orderBy: { createdAt: 'desc' },
@@ -208,12 +209,35 @@ async function listExams(teacherId, { page, limit, search, classId }) {
   };
 }
 
-async function getExam(examId, teacherId) {
+async function getExam(examId, teacherId, includeUsage = false) {
   const exam = await assertExamOwner(examId, teacherId);
   const classes = await getClassesByIds(getExamClassIds(exam));
   const activeAttemptCount = await prisma.examAttempt.count({
     where: { examId, status: 'IN_PROGRESS' },
   });
+  if (exam.frozenAt && includeUsage) {
+    const attempts = await prisma.examAttempt.findMany({
+      where: { examId }, select: { questionOrder: true, status: true, answers: true },
+    });
+    const usage = new Map();
+    const questionMap = new Map(exam.questions.map(q => [q.id, q]));
+    for (const attempt of attempts) {
+      const answers = new Map(normalizeAnswers(attempt.answers).map(a => [a.questionId, a]));
+      for (const id of attempt.questionOrder) {
+        const question = questionMap.get(id);
+        if (!question) continue;
+        const stats = usage.get(id) || { seen: 0, submitted: 0, correct: 0 };
+        stats.seen += 1;
+        if (attempt.status !== 'IN_PROGRESS') {
+          stats.submitted += 1;
+          if (gradeQuestion(question, answers.get(id), exam.trueFalseScores).isCorrect) stats.correct += 1;
+        }
+        usage.set(id, stats);
+      }
+    }
+    exam.questions = exam.questions.map(q => ({ ...q, usage: usage.get(q.id) }));
+  }
+  if (exam.drawPlan && !includeUsage) exam.questions = [];
   return { ...decorateExam({ ...exam, classes }), activeAttemptCount };
 }
 
@@ -223,7 +247,8 @@ async function createExam(teacherId, payload) {
   const primaryClass = classrooms[0];
   const accessCode = await generateUniqueAccessCode();
   const searchText = buildSearchText(payload.title, payload.subject, classrooms);
-  const orderedQuestions = sortQuestionsBySection(payload.questions);
+  const orderedQuestions = sortQuestionsBySection(payload.questions || []);
+  if (payload.drawPlan) await bank.sourcePool(prisma, teacherId, payload.drawPlan, payload.trueFalseScores);
   const trueFalseScores = normalizeTrueFalseScores(payload.trueFalseScores);
 
   const exam = await prisma.$transaction(async (transaction) => {
@@ -233,6 +258,7 @@ async function createExam(teacherId, payload) {
         subject: payload.subject,
         description: normalizeOptional(payload.description),
         accessCode,
+        drawPlan: payload.drawPlan,
         durationMinutes: payload.durationMinutes,
         openAt: payload.openAt,
         closeAt: payload.closeAt,
@@ -271,6 +297,13 @@ async function createExam(teacherId, payload) {
 
 async function updateExam(examId, teacherId, payload) {
   const storedExam = await assertExamOwner(examId, teacherId);
+  if ((storedExam.drawPlan && payload.questions) || (!storedExam.drawPlan && payload.drawPlan)) {
+    throw new ApiError(409, 'Không thể đổi loại đề sau khi tạo ca thi');
+  }
+  if (payload.drawPlan) {
+    if (storedExam.frozenAt) throw new ApiError(409, 'Ca thi đã chốt ma trận câu hỏi');
+    await bank.sourcePool(prisma, teacherId, payload.drawPlan, payload.trueFalseScores);
+  }
   await finalizeExpiredAttempts({ examId });
   const inProgressAttempts = await prisma.examAttempt.count({
     where: { examId, status: 'IN_PROGRESS' },
@@ -298,11 +331,16 @@ async function updateExam(examId, teacherId, payload) {
       : null;
 
   const exam = await prisma.$transaction(async (transaction) => {
+    if (payload.drawPlan) {
+      const current = await transaction.exam.findUnique({ where: { id: examId } });
+      if (current.frozenAt) throw new ApiError(409, 'Ca thi đã chốt ma trận câu hỏi');
+    }
     await transaction.exam.update({
       where: { id: examId },
       data: {
         title: payload.title,
         subject: payload.subject,
+        drawPlan: payload.drawPlan,
         description: normalizeOptional(payload.description),
         durationMinutes: payload.durationMinutes,
         openAt: payload.openAt,
@@ -752,6 +790,7 @@ async function getAttemptDetail(examId, attemptId, teacherId) {
         id: question.id,
         number: index + 1,
         missing: false,
+        fullCredit: question.fullCredit,
         content: question.content,
         imageUrl: question.imageUrl || '',
         section: question.section,
@@ -781,6 +820,7 @@ async function getAttemptDetail(examId, attemptId, teacherId) {
         id: question.id,
         number: index + 1,
         missing: false,
+        fullCredit: question.fullCredit,
         content: question.content,
         imageUrl: question.imageUrl || '',
         section: question.section,
@@ -819,6 +859,7 @@ async function getAttemptDetail(examId, attemptId, teacherId) {
       id: question.id,
       number: index + 1,
       missing: false,
+      fullCredit: question.fullCredit,
       content: question.content,
       imageUrl: question.imageUrl || '',
       section: question.section,
@@ -837,7 +878,7 @@ async function getAttemptDetail(examId, attemptId, teacherId) {
   });
   const answeredCount = questions.filter((question) => question.answered).length;
   const computedCorrect = questions.filter((question) => question.isCorrect).length;
-  const totalPoints = calculateTotals(exam.questions, trueFalseScores).totalPoints;
+  const totalPoints = calculateTotals(attemptQuestions, trueFalseScores).totalPoints;
   const maxScore = attempt.maxScore ?? totalPoints;
   const percent =
     maxScore > 0 && attempt.score !== null

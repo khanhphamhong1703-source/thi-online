@@ -151,6 +151,8 @@ export default function ExamAttemptDetailModal({
                     </span>
                     {question.missing ? (
                       <Badge variant="warning">Không còn trong đề</Badge>
+                    ) : question.fullCredit ? (
+                      <Badge variant="active">Cộng đủ {question.earnedPoints} điểm</Badge>
                     ) : question.answered ? (
                       <Badge variant={question.isCorrect ? 'active' : 'locked'}>
                         {question.earnedPoints > 0

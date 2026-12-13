@@ -1,6 +1,6 @@
 const express = require('express');
 const validate = require('../../middlewares/validate');
-const { uploadDocument, uploadImage } = require('../../middlewares/upload');
+const { uploadDocument, uploadExcel, uploadImage } = require('../../middlewares/upload');
 const examController = require('./exam.controller');
 const {
   createExamSchema,
@@ -12,7 +12,31 @@ const {
   exportResultsQuerySchema,
 } = require('./exam.validation');
 
+const bank = require('./bank.controller');
+const {
+  bankSchema, bankItemSchema, bankBatchSchema, itemParams, drawPlanSchema, correctionSchema,
+} = require('./exam.validation');
 const router = express.Router();
+
+router.get('/banks', bank.list);
+router.post('/banks/import/preview', uploadExcel, bank.previewImport);
+router.post('/banks/import', uploadExcel, bank.importBank);
+router.post('/banks', validate({ body: bankSchema }), bank.save);
+router.get('/banks/:id', validate({ params: examIdSchema }), bank.get);
+router.get('/banks/:id/export', validate({ params: examIdSchema }), bank.exportBank);
+router.patch('/banks/:id', validate({ params: examIdSchema, body: bankSchema }), bank.save);
+router.post('/banks/:id/items', validate({ params: examIdSchema, body: bankBatchSchema }), bank.changeItems);
+router.post(
+  '/banks/:id/items/import',
+  validate({ params: examIdSchema, body: bankBatchSchema }),
+  bank.importItems
+);
+router.patch('/banks/:id/items/:itemId', validate({ params: itemParams, body: bankItemSchema }), bank.changeItems);
+router.delete('/banks/:id/items/:itemId', validate({ params: itemParams }), bank.changeItems);
+router.post('/draw', validate({ body: drawPlanSchema }), bank.preview);
+router.post('/:id/draw', validate({ params: examIdSchema }), bank.preview);
+router.patch('/:id/keys', validate({ params: examIdSchema, body: correctionSchema }), bank.correct);
+router.post('/:id/keys/:itemId/regrade', validate({ params: itemParams }), bank.regradeQuestion);
 
 router.get('/', validate({ query: listExamsQuerySchema }), examController.listExams);
 router.post('/', validate({ body: createExamSchema }), examController.createExam);

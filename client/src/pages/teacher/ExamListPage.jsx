@@ -195,7 +195,7 @@ export default function ExamListPage() {
                               <span className="block max-w-[260px] truncate font-semibold text-slate-900 group-hover:text-brand-700">
                                 {exam.title}
                               </span>
-                              <span className="block text-xs text-slate-500">{exam.subject}</span>
+                              <span className="block text-xs text-slate-500">{exam.subject}{exam.drawPlan && ' · Rút ngẫu nhiên'}</span>
                             </span>
                           </Link>
                         </td>
@@ -243,7 +243,7 @@ export default function ExamListPage() {
                             <Link
                               to={`/teacher/exams/${exam.id}/questions`}
                               className="focus-ring rounded-lg p-2.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
-                              title="Sửa câu hỏi"
+                              title={exam.drawPlan ? "Ma trận rút câu" : "Sửa câu hỏi"}
                             >
                               <ListChecks className="h-4 w-4" />
                             </Link>

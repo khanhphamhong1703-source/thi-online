@@ -94,6 +94,34 @@ model Enrollment {
   @@map("enrollments")
 }
 
+model QuestionBank {
+  id         String         @id @default(auto()) @map("_id") @db.ObjectId
+  teacherId  String         @db.ObjectId
+  name       String
+  subject    String
+  items      BankQuestion[]
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  @@index([teacherId])
+  @@map("question_banks")
+}
+
+model BankQuestion {
+  id        String       @id @default(auto()) @map("_id") @db.ObjectId
+  bankId    String       @db.ObjectId
+  bank      QuestionBank @relation(fields: [bankId], references: [id])
+  level     String
+  topic     String
+  active    Boolean      @default(true)
+  body      Json
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  @@index([bankId, active])
+  @@map("bank_questions")
+}
+
 model Exam {
   id               String        @id @default(auto()) @map("_id") @db.ObjectId
   title            String
@@ -107,6 +135,9 @@ model Exam {
   shuffleOptions   Boolean       @default(false)
   maxAttempts      Int           @default(1)
   showScore        Boolean       @default(true)
+  drawPlan         Json?
+  frozenAt         DateTime?
+  keyHistory       Json?
   sectionTitles    Json?
   trueFalseScores  Json?
   searchText       String        @default("")
@@ -136,6 +167,10 @@ model Question {
   imageUrl      String?
   points        Float    @default(1)
   section       String   @default("I")
+  sourceId      String?  @db.ObjectId
+  level         String?
+  topic         String?
+  fullCredit    Boolean  @default(false)
   order         Int      @default(0)
   examId        String   @db.ObjectId
   exam          Exam     @relation(fields: [examId], references: [id])

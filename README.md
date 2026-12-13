@@ -9,6 +9,8 @@
 
 Trang chủ chỉ có lối vào dành cho thi cử, không hiển thị lối vào Giáo viên hoặc Admin. Hai cổng đăng nhập cũng không có liên kết chuyển đổi sang nhau; truy cập trực tiếp bằng URL tương ứng.
 
+Hướng dẫn soạn câu hỏi, cú pháp Markdown và định dạng file nhập: [docs/HUONG-DAN-TAO-CAU-HOI.md](docs/HUONG-DAN-TAO-CAU-HOI.md).
+
 ## 1. Chức năng
 
 ### Học sinh
@@ -32,7 +34,12 @@ Học sinh chưa có tài khoản đăng nhập. Việc xác danh dựa trên m�
 - Quản lý lớp học và học sinh.
 - Thêm học sinh thủ công với mã ngẫu nhiên do hệ thống cấp.
 - Import/export danh sách học sinh Excel.
-- Tạo đề thi trắc nghiệm gồm thông tin ca thi và danh sách câu hỏi.
+- Soạn đề cố định hoặc chọn **Rút từ ngân hàng** khi tạo ca thi.
+- Rút câu theo nhóm: gắn `Nhóm` cho câu (ví dụ `Bài 9–14`, `Bài 1–8`), mỗi nhóm đặt số câu theo Phần × Mức độ; các nhóm không dùng trùng nhóm câu hỏi.
+- File mẫu nhập câu hỏi kèm `Nhóm`: [`docs/mau-nhap-cau-hoi.txt`](docs/mau-nhap-cau-hoi.txt).
+- Trong **Ngân hàng câu hỏi**, tạo ngân hàng theo môn và thêm câu thủ công hoặc nhập Word/TXT. Thêm dòng `Mức độ: NB`, `TH`, `VD` hoặc `VDC` vào mỗi câu. Câu thiếu mức độ dùng giá trị chọn trong cửa sổ nhập.
+- Chọn **Tạo ca thi**, nhập số câu theo từng phần và mức độ (tổng từ 1 đến 200), đặt điểm mỗi câu và bấm **Sinh đề thử**. Lượt đầu tiên chốt nguồn câu hỏi cho cả ca. Mỗi lượt mới ưu tiên câu học sinh chưa gặp. Khi vào lại, học sinh tiếp tục đúng bộ câu, thứ tự đáp án, bài đã lưu và thời hạn của lượt hiện tại.
+- Sau khi ca đã chốt, vào **Quản lý đáp án** để sửa đáp án riêng cho ca hoặc cập nhật cả câu gốc. Có thể hủy câu lỗi và cộng đủ điểm. Lượt đang làm dùng đáp án mới khi nộp. Bấm **Chấm lại** bên cạnh câu để cập nhật bài đã nộp có câu đó hoặc chấm lại toàn bộ từ trang kết quả.
 - Nhập câu hỏi từ file Word `.docx` hoặc văn bản `.txt`, chỉnh sửa trực tiếp và xem trước trước khi thêm.
 - Chia câu hỏi thành các phần **I, II, III**, đặt tên riêng cho từng phần và thu gọn phần khi cần.
 - Phần I: trắc nghiệm một đáp án A–D.
@@ -737,13 +744,12 @@ Kiểm tra bảng thi, phòng thi, form soạn đề và bảng kết quả trê
 
 - Học sinh chưa có tài khoản đăng nhập; xác danh bằng mã học sinh + mã ca thi.
 - Chưa hỗ trợ tự luận dài hoặc chấm điểm thủ công từng câu.
-- Không có ngân hàng câu hỏi riêng ngoài đề thi.
 - Không có tự luận, chấm điểm thủ công.
 - Không có chống gian lận nâng cao, giám sát webcam hay khóa trình duyệt.
 - Không có biểu đồ thống kê chuyên sâu.
 - Không thể xóa đề đã có lượt làm bài.
 - Không có chức năng mở lại lớp đã lưu trữ trên giao diện.
-- Không có nhân bản đề hoặc nhiều mã đề trong cùng ca thi.
+- Chưa hỗ trợ nhân bản ca thi.
 
 ## 15. Scripts
 

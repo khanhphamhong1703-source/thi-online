@@ -39,6 +39,7 @@ const NAVIGATION = {
   TEACHER: [
     { to: '/teacher', label: 'Tổng quan', icon: LayoutDashboard, end: true },
     { to: '/teacher/classes', label: 'Quản lý lớp học', icon: BookOpen },
+    { to: '/teacher/banks', label: 'Ngân hàng câu hỏi', icon: Database },
     { to: '/teacher/exams', label: 'Quản lý đề thi', icon: ClipboardList },
     { to: '/teacher/activity', label: 'Lịch sử hoạt động', icon: History },
     { to: '/teacher/profile', label: 'Thông tin cá nhân', icon: UserRound },

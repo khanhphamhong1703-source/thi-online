@@ -36,7 +36,17 @@ Sản phẩm là hệ thống thi trực tuyến: `/` là cổng tra cứu ca th
 - Phòng thi bật toàn màn hình khi bắt đầu; thoát toàn màn hình chỉ hiện yêu cầu bật lại, không tăng bộ đếm. Backend lưu `ExamAttempt.exitCount` và chỉ ghi nhận qua `/api/public/attempts/:id/exit` khi tab bị ẩn hoặc cửa sổ trình duyệt mất focus. Trình duyệt không cho phép chặn tuyệt đối thao tác thoát ở cấp hệ điều hành.
 - Học sinh xác danh bằng mã học sinh + mã ca thi; chỉ học sinh thuộc lớp của đề mới được bắt đầu.
 - Trang chủ chỉ nhập mã ca thi + mã học sinh; sau đó hiển thị trang xác nhận thông tin ca thi/học sinh và chỉ gọi API bắt đầu khi học sinh bấm “Bắt đầu thi”. API tra cứu không trả câu hỏi hoặc đáp án.
-- Import câu hỏi hỗ trợ `.docx`/`.txt` qua `/api/exams/import-text`; backend chỉ trích xuất văn bản, parser ở client nhận diện `Phần I` (A–D + đáp án đúng), `Phần II` (4 ý a–d + `Đáp án: Đ, S, Đ, S`) và `Phần III` (`Đáp án:` ngắn); preview và chỉ thêm câu hợp lệ.
+- Import câu hỏi hỗ trợ `.docx`/`.txt` qua `/api/exams/import-text`; backend chỉ trích xuất văn bản, parser ở client nhận diện `Phần I` (A–D + đáp án đúng), `Phần II` (4 ý a–d + `Đáp án: Đ, S, Đ, S`) và `Phần III` (`Đáp án:` ngắn), cùng `Nhóm:` (alias cũ `Chủ đề:`) cho ngân hàng câu hỏi; preview và chỉ thêm câu hợp lệ. Parser giữ nguyên xuống dòng, dòng trống và khối mã ` ```...``` `; nội dung câu hỏi/đáp án/ý hiển thị qua `MathText`, hỗ trợ Markdown nhẹ (`**đậm**`, `*nghiêng*`, `~~gạch~~`, `` `mã` ``, khối mã, bảng dạng `| ... |`) cùng công thức `$...$`, `\(...\)`, `\[...\]`.
+- Cú pháp bảng trong nội dung câu hỏi (GFM): dòng tiêu đề, dòng phân cách với `:---` căn trái, `:---:` căn giữa, `---:` căn phải, rồi các dòng dữ liệu. Ô hỗ trợ `**đậm**`, `*nghiêng*`, `` `mã` `` và công thức `$...$`; gõ `\|` khi cần dấu `|` trong ô. Bảng được render bằng lưới CSS trong `MathText`; bảng nằm trong khối mã fenced không bị nhận diện.
+  ```text
+  | Khái niệm | Giá trị |
+  | :--- | ---: |
+  | Hàm số | $y=x^2$ |
+  | Nghiệm | **0** |
+  ```
+- Hướng dẫn soạn câu hỏi đầy đủ (ba phần, cú pháp Markdown, bảng, công thức và định dạng file nhập): `docs/HUONG-DAN-TAO-CAU-HOI.md`.
+- Rút câu ngẫu nhiên hỗ trợ `drawPlan.groups` (nhóm câu hỏi) bên cạnh `drawPlan.rules` cũ; mỗi nhóm có `topics` và số câu theo Phần × Mức độ, các nhóm phải dùng nhóm câu hỏi không trùng nhau, `Question.topic` lưu nhóm của câu đã chốt.
+- Ngân hàng câu hỏi xuất/nhập bằng Excel `.xlsx`: sheet `Ngân hàng` giữ tên/môn, sheet `Câu hỏi` có các cột Phần, Mức độ, Nhóm, Nội dung, Đáp án A–D, Ý a–d, Đáp án đúng/Đ/S/ngắn, Đang dùng, Ảnh. `GET /api/exams/banks/:id/export` xuất file; `POST /api/exams/banks/import/preview` đọc và trả câu hợp lệ/lỗi/trùng; `POST /api/exams/banks/import` tạo ngân hàng mới hoặc thêm vào `bankId`, bỏ qua câu trùng theo fingerprint. Nhập Word/Text hàng loạt dùng `POST /api/exams/banks/:id/items/import`, cũng bỏ qua câu trùng thay vì hỏng cả lô; thêm một câu thủ công vẫn báo 409 khi trùng.
 - Giữ validation backend bằng Zod và xử lý lỗi tập trung.
 - Frontend dùng toast cho kết quả thao tác, loading/empty state cho danh sách, confirm dialog cho hành động nguy hiểm.
 - Ảnh minh họa câu hỏi lưu ở `Question.imageUrl`, chỉ nhận đường dẫn `/api/uploads/questions/<32 ký tự hex>.(jpg|png|webp)` do `POST /api/exams/images` trả về (giáo viên, tối đa 8 MB, kiểm tra magic bytes). File nằm trong `server/uploads/questions`, phục vụ tĩnh qua `/api/uploads` và gắn volume `uploads_data` trong Docker; client nén ảnh trước khi tải lên. Ảnh không nằm trong bản sao lưu JSON.

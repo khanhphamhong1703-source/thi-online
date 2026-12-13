@@ -49,6 +49,12 @@ function getQuestionMaxPoints(question, trueFalseScores) {
 }
 
 function gradeQuestion(question, answer, trueFalseScores) {
+  const result = evaluateAnswer(question, answer, trueFalseScores);
+  if (question.fullCredit) return { ...result, earnedPoints: result.maxPoints, isCorrect: true };
+  return result;
+}
+
+function evaluateAnswer(question, answer, trueFalseScores) {
   const maxPoints = getQuestionMaxPoints(question, trueFalseScores);
 
   if (question.section === 'II') {

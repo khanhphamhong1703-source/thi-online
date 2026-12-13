@@ -11,7 +11,7 @@ const listExams = asyncHandler(async (req, res) => {
 });
 
 const getExam = asyncHandler(async (req, res) => {
-  const data = await examService.getExam(req.params.id, req.user.id);
+  const data = await examService.getExam(req.params.id, req.user.id, req.query.usage === '1');
   res.json({ success: true, data });
 });
 

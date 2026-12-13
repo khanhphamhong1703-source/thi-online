@@ -116,7 +116,7 @@ function QuestionPrompt({
         <span className="shrink-0 text-sm text-slate-500">{question.points} điểm</span>
       </div>
 
-      <h2 className="mt-5 text-lg font-normal leading-8 text-slate-900 sm:text-xl">
+      <h2 className="mt-5 text-base font-normal leading-7 text-slate-900">
         <MathText value={question.content} />
       </h2>
 

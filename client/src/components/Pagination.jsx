@@ -37,7 +37,7 @@ export default function Pagination({
         </p>
         {onLimitChange ? (
           <label className="flex items-center gap-2 text-sm text-slate-500">
-            <span className="whitespace-nowrap">Số dòng</span>
+            <span className="whitespace-nowrap">Số dòng/trang</span>
             <select
               value={limit}
               onChange={(event) => onLimitChange(Number(event.target.value))}

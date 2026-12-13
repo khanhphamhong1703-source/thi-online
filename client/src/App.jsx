@@ -27,6 +27,8 @@ const StudentDetailPage = lazy(() => import('./pages/teacher/StudentDetailPage')
 const ImportExcelPage = lazy(() => import('./pages/teacher/ImportExcelPage'));
 const ProfilePage = lazy(() => import('./pages/teacher/ProfilePage'));
 const ChangePasswordPage = lazy(() => import('./pages/teacher/ChangePasswordPage'));
+const QuestionBanksPage = lazy(() => import('./pages/teacher/QuestionBanksPage'));
+const ExamKeysPage = lazy(() => import('./pages/teacher/ExamKeysPage'));
 const ExamListPage = lazy(() => import('./pages/teacher/ExamListPage'));
 const ExamFormPage = lazy(() => import('./pages/teacher/ExamFormPage'));
 const ExamDetailPage = lazy(() => import('./pages/teacher/ExamDetailPage'));
@@ -91,6 +93,9 @@ export default function App() {
         <Route path="classes/:id/import" element={<ImportExcelPage />} />
         <Route path="students/:id" element={<StudentDetailPage />} />
         <Route path="students/:id/edit" element={<StudentEditPage />} />
+        <Route path="banks" element={<QuestionBanksPage />} />
+        <Route path="banks/:id" element={<QuestionBanksPage />} />
+        <Route path="exams/:id/keys" element={<ExamKeysPage />} />
         <Route path="exams" element={<ExamListPage />} />
         <Route path="exams/new" element={<ExamFormPage mode="create" />} />
         <Route path="exams/:id" element={<ExamDetailPage />} />

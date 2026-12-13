@@ -9,7 +9,9 @@ const IMPACT_FIELDS = {
     ['classes', 'Lớp sẽ xoá'],
     ['students', 'Học sinh sẽ xoá'],
     ['exams', 'Đề sẽ xoá'],
-    ['questions', 'Câu hỏi sẽ xoá'],
+    ['questions', 'Câu trong đề'],
+    ['banks', 'Ngân hàng sẽ xoá'],
+    ['bankQuestions', 'Câu trong ngân hàng'],
     ['attempts', 'Lượt thi sẽ xoá'],
   ],
   class: [

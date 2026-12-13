@@ -84,7 +84,93 @@ const questionSchema = z
     }
   });
 
+const level = z.enum(['NB', 'TH', 'VD', 'VDC']);
+const points = z.number().min(0.01).max(100).multipleOf(0.01);
+const drawRuleSchema = z.object({
+  section: z.enum(['I', 'II', 'III']),
+  level,
+  count: z.number().int().min(1).max(200),
+});
+const drawGroupSchema = z
+  .object({
+    id: z.string().trim().max(64).optional(),
+    label: z.string().trim().max(160).optional().default(''),
+    topics: z.array(z.string().trim().max(160)).max(50).optional().default([]),
+    rules: z.array(drawRuleSchema).min(1, 'Chọn ít nhất một câu').max(12),
+  })
+  .superRefine((group, context) => {
+    const keys = group.rules.map(rule => rule.section + rule.level);
+    if (new Set(keys).size !== keys.length) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Nhóm câu hỏi bị lặp',
+        path: ['rules'],
+      });
+    }
+  });
+const drawPlanSchema = z
+  .object({
+    bankId: objectId,
+    points: z.object({ I: points, III: points }),
+    rules: z.array(drawRuleSchema).min(1, 'Chọn ít nhất một câu').max(12).optional(),
+    groups: z.array(drawGroupSchema).min(1, 'Chọn ít nhất một nhóm').max(6).optional(),
+  })
+  .refine(
+    plan => Boolean(plan.rules) !== Boolean(plan.groups),
+    'Chọn ma trận rút câu theo nhóm hoặc ma trận cũ'
+  )
+  .refine(
+    plan =>
+      !plan.rules ||
+      new Set(plan.rules.map(rule => rule.section + rule.level)).size ===
+        plan.rules.length,
+    'Nhóm câu hỏi bị lặp'
+  )
+  .refine(plan => {
+    const rules = plan.groups
+      ? plan.groups.flatMap(group => group.rules)
+      : plan.rules || [];
+    return rules.reduce((sum, rule) => sum + rule.count, 0) <= 200;
+  }, 'Tối đa 200 câu cho một lượt')
+  .refine(
+    plan =>
+      !plan.groups ||
+      plan.groups.length === 1 ||
+      plan.groups.every(group => group.topics.length > 0),
+    'Khi có nhiều nhóm, mỗi nhóm phải chọn nhóm câu hỏi'
+  )
+  .refine(plan => {
+    if (!plan.groups) return true;
+    const topics = plan.groups.flatMap(group => group.topics);
+    return new Set(topics).size === topics.length;
+  }, 'Các nhóm không được dùng trùng nhóm câu hỏi');
+
+const bankSchema = z.object({
+  name: z.string().trim().min(1).max(160),
+  subject: z.string().trim().min(1).max(100),
+});
+const bankItemSchema = z.object({
+  level,
+  topic: z.string().trim().max(160).default(''),
+  active: z.boolean().default(true),
+  body: z.preprocess(value => {
+    if (value?.section === 'I' && !Number.isInteger(value.correctOption)) return null;
+    return value;
+  }, questionSchema).refine(q => q.section !== 'I' || q.options.length === 4,
+    'Câu trắc nghiệm cần 4 phương án'),
+});
+const correctionSchema = z.object({
+  questionId: objectId,
+  updatedAt: z.coerce.date(),
+  fullCredit: z.boolean().default(false),
+  updateBank: z.boolean().default(false),
+  correctOption: z.number().int().min(0).max(3).optional(),
+  correctText: z.string().trim().refine(isValidShortAnswer, 'Đáp án ngắn không hợp lệ').optional(),
+  correctStatements: z.array(z.boolean()).length(4).optional(),
+});
+
 const examFields = {
+  drawPlan: drawPlanSchema.optional(),
   title: z.string().trim().min(3, 'Tên đề thi phải có ít nhất 3 ký tự').max(200),
   subject: z.string().trim().min(1, 'Vui lòng nhập môn học').max(100),
   description: z.string().trim().max(1000, 'Mô tả tối đa 1000 ký tự').optional().nullable(),
@@ -109,6 +195,8 @@ const examFields = {
   trueFalseScores: z
     .array(z.coerce.number().min(0, 'Điểm không được âm').max(100, 'Điểm tối đa 100'))
     .length(4, 'Cần đủ 4 mức điểm Đúng/Sai')
+    .refine(scores => scores[3] > 0 && scores.every((value, i) => !i || value >= scores[i - 1]),
+      'Điểm Đúng/Sai phải tăng hoặc giữ nguyên, mức 4 ý phải lớn hơn 0')
     .default(DEFAULT_TRUE_FALSE_SCORES),
   shuffleQuestions: z.boolean().default(false),
   shuffleOptions: z.boolean().default(false),
@@ -137,8 +225,8 @@ function withDateOrder(schema) {
 const createExamSchema = withDateOrder(
   z.object({
     ...examFields,
-    questions: z.array(questionSchema).min(1, 'Đề thi cần ít nhất một câu hỏi').max(200),
-  })
+    questions: z.array(questionSchema).min(1, 'Đề thi cần ít nhất một câu hỏi').max(200).optional(),
+  }).refine(data => Boolean(data.drawPlan) !== Boolean(data.questions), 'Chọn đề cố định hoặc ma trận rút câu')
 );
 
 const updateExamSchema = withDateOrder(
@@ -226,6 +314,12 @@ const submitAttemptSchema = z
   .default({});
 
 module.exports = {
+  drawPlanSchema,
+  bankSchema,
+  bankItemSchema,
+  bankBatchSchema: z.object({ items: z.array(bankItemSchema).min(1).max(500) }),
+  itemParams: z.object({ id: objectId, itemId: objectId }),
+  correctionSchema,
   createExamSchema,
   updateExamSchema,
   listExamsQuerySchema,

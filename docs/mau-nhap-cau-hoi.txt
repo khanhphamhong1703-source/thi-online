@@ -1,0 +1,50 @@
+Phần I: Trắc nghiệm
+
+Câu 1: Cho bảng users(id, name). Truy vấn sau trả về gì?
+Nhóm: Bài 9–14
+Mức độ: NB
+
+```sql
+SELECT name
+FROM users
+WHERE id = 1;
+```
+
+A. Tên của người dùng có id = 1
+B. Toàn bộ bảng users
+C. Danh sách id
+D. Không trả về dòng nào
+Đáp án đúng: A
+
+Câu 2: Câu lệnh nào thêm một bản ghi vào bảng users?
+Nhóm: Bài 9–14
+Mức độ: TH
+
+A. SELECT * FROM users;
+B. INSERT INTO users(name) VALUES ('An');
+C. UPDATE users SET name = 'An';
+D. DELETE FROM users;
+Đáp án đúng: B
+
+Phần II: Đúng/Sai
+
+Câu 3: Cho đoạn truy vấn sau:
+Nhóm: Bài 9–14
+Mức độ: VD
+
+```sql
+SELECT COUNT(*) FROM users WHERE active = 1;
+```
+
+a) Truy vấn đếm số bản ghi đang hoạt động.
+b) Truy vấn trả về toàn bộ cột của bảng users.
+c) Điều kiện lọc là active = 1.
+d) Truy vấn không dùng hàm tổng hợp.
+Đáp án: Đ, S, Đ, S
+
+Phần III: Trả lời ngắn
+
+Câu 4: Với bảng users có 5 bản ghi, truy vấn SELECT COUNT(*) FROM users trả về bao nhiêu?
+Nhóm: Bài 1–8
+Mức độ: NB
+Đáp án: 5

@@ -1,3 +1,5 @@
+import { LEVELS } from './examQuestions.js';
+
 export const QUESTION_IMPORT_TEMPLATE = `Phần I: Trắc nghiệm
 Câu 1: Nội dung câu hỏi?
 A. Đáp án A
@@ -29,6 +31,7 @@ const OPTION_PATTERN = /^([A-Fa-f])\s*[.):\-–—\/]\s*(.+)$/;
 const ANSWER_PATTERN =
   /^(?:Đáp\s*án(?:\s*đúng)?|Dap\s*an|Answer)\s*[:\-–—]?\s*(.+)$/i;
 const POINTS_PATTERN = /^(?:Điểm|Diem|Points?)\s*[:\-–—]?\s*(\d+(?:[.,]\d+)?)\s*$/i;
+const TOPIC_PATTERN = /^(?:Chủ\s*đề|Chu\s*de|Nhóm|Nhom|Topic)\s*[:\-–—]\s*(.+)$/i;
 const SECTION_PATTERN =
   /^(?:Phần|Phan|Part)\s*(III|II|I|3|2|1)\b\s*(?:[.:\-–—]\s*)?(.*)$/i;
 
@@ -51,7 +54,7 @@ function matchQuestionStart(line) {
 }
 
 function appendText(value, extra) {
-  return value ? `${value} ${extra}` : extra;
+  return value ? `${value}\n${extra}` : extra;
 }
 
 function normalizeTrueFalseToken(token) {
@@ -96,6 +99,26 @@ export function parseQuestionText(text) {
   let lastKind = null;
   let lastOption = null;
   let currentSection = 'I';
+  let fence = null;
+
+  const appendCurrentText = (value) => {
+    if (!current) return;
+    if (fence?.target === 'option') {
+      current.options[fence.letter] = appendText(
+        current.options[fence.letter] || '',
+        value
+      );
+      return;
+    }
+    if (!fence && lastKind === 'option' && lastOption) {
+      current.options[lastOption] = appendText(
+        current.options[lastOption] || '',
+        value
+      );
+      return;
+    }
+    current.content = appendText(current.content, value);
+  };
 
   const startQuestion = (content, lineNumber) => {
     if (current) collected.push(current);
@@ -105,6 +128,7 @@ export function parseQuestionText(text) {
       correctLetter: null,
       trueFalseAnswerText: null,
       correctText: null,
+      topic: '',
       points: 1,
       section: currentSection,
       lineNumber,
@@ -123,7 +147,34 @@ export function parseQuestionText(text) {
   lines.forEach((rawLine, index) => {
     const lineNumber = index + 1;
     const line = rawLine.trim();
+
+    if (fence) {
+      const closing = /^`{3,}\s*$/.test(line);
+      appendCurrentText(closing ? line : rawLine);
+      if (closing) {
+        lastKind = fence.target === 'option' ? 'option' : 'content';
+        lastOption = fence.letter || lastOption;
+        fence = null;
+      }
+      return;
+    }
+
+    if (/^`{3,}/.test(line)) {
+      if (!current) startQuestion('', lineNumber);
+      const targetOption = lastKind === 'option' && lastOption;
+      fence = {
+        target: targetOption ? 'option' : 'content',
+        letter: targetOption ? lastOption : null,
+      };
+      appendCurrentText(line);
+      lastKind = targetOption ? 'option' : 'content';
+      return;
+    }
+
     if (!line) {
+      if (current && (lastKind === 'content' || lastKind === 'option')) {
+        appendCurrentText('');
+      }
       lastKind = 'blank';
       return;
     }
@@ -170,11 +221,27 @@ export function parseQuestionText(text) {
       return;
     }
 
+    const levelMatch = line.match(/^(?:Mức độ|Muc do|Level)\s*:\s*(.*)$/i);
+    if (levelMatch && current) {
+      const label = levelMatch[1].trim().toLowerCase();
+      current.level = Object.keys(LEVELS).find(key =>
+        key.toLowerCase() === label || LEVELS[key].toLowerCase() === label
+      ) || 'invalid';
+      return;
+    }
     const pointsMatch = line.match(POINTS_PATTERN);
     if (pointsMatch) {
       if (!current) startQuestion('', lineNumber);
       current.points = Number(pointsMatch[1].replace(',', '.'));
       lastKind = 'points';
+      return;
+    }
+
+    const topicMatch = line.match(TOPIC_PATTERN);
+    if (topicMatch) {
+      if (!current) startQuestion('', lineNumber);
+      current.topic = topicMatch[1].trim();
+      lastKind = 'topic';
       return;
     }
 
@@ -214,6 +281,7 @@ export function parseQuestionText(text) {
 
   const questions = collected.map((question, index) => {
     const errors = [];
+    if (question.level === 'invalid') errors.push('Mức độ cần là NB, TH, VD hoặc VDC');
     const content = question.content.trim();
     const points = Number(question.points) || 1;
     const section = question.section || 'I';
@@ -246,8 +314,10 @@ export function parseQuestionText(text) {
           correct: answers ? answers[statementIndex] : false,
         })),
         correctText: null,
+        topic: (question.topic || '').trim(),
         points,
         section,
+        level: question.level,
         lineNumber: question.lineNumber,
         errors,
       };
@@ -265,8 +335,10 @@ export function parseQuestionText(text) {
         correctOption: 0,
         statements: [],
         correctText,
+        topic: (question.topic || '').trim(),
         points,
         section,
+        level: question.level,
         lineNumber: question.lineNumber,
         errors,
       };
@@ -293,8 +365,10 @@ export function parseQuestionText(text) {
       correctOption: OPTION_LETTERS.indexOf(question.correctLetter),
       statements: [],
       correctText: null,
+      topic: (question.topic || '').trim(),
       points,
       section: 'I',
+      level: question.level,
       lineNumber: question.lineNumber,
       errors,
     };

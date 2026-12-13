@@ -36,6 +36,21 @@ function calculateTotals(questions = [], trueFalseScores) {
   };
 }
 
+function examTotals(exam) {
+  if (!exam.drawPlan) return calculateTotals(exam.questions, exam.trueFalseScores);
+  const { points } = exam.drawPlan;
+  const rules = Array.isArray(exam.drawPlan.groups)
+    ? exam.drawPlan.groups.flatMap(group => group.rules)
+    : exam.drawPlan.rules || [];
+  let questionCount = 0;
+  let totalPoints = 0;
+  for (const { section, count } of rules) {
+    questionCount += count;
+    totalPoints += count * getQuestionMaxPoints({ section, points: points[section] }, exam.trueFalseScores);
+  }
+  return { questionCount, totalPoints: roundScore(totalPoints) };
+}
+
 function shuffleArray(values) {
   const result = [...values];
   for (let index = result.length - 1; index > 0; index -= 1) {
@@ -81,6 +96,7 @@ module.exports = {
   generateAccessCode,
   getExamPhase,
   calculateTotals,
+  examTotals,
   shuffleArray,
   normalizeAnswers,
   roundScore,
