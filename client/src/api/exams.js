@@ -4,6 +4,7 @@ export const examApi = {
   banks: () => api.get('/exams/banks'),
   bank: (id) => api.get('/exams/banks/' + id),
   saveBank: (id, data) => id ? api.patch('/exams/banks/' + id, data) : api.post('/exams/banks', data),
+  removeBank: (id) => api.delete('/exams/banks/' + id),
   addItems: (id, items) => api.post('/exams/banks/' + id + '/items', { items }),
   importItems: (id, items) => api.post('/exams/banks/' + id + '/items/import', { items }),
   editItem: (id, itemId, item) => api.patch('/exams/banks/' + id + '/items/' + itemId, item),

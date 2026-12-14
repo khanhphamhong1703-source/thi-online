@@ -59,6 +59,31 @@ async function save(teacherId, id, data) {
   return prisma.questionBank.update({ where: { id, teacherId }, data });
 }
 
+async function remove(teacherId, id) {
+  return withTransactionRetry(async db => {
+    const bank = await ownedBank(db, teacherId, id);
+    const exams = await db.exam.findMany({
+      where: { teacherId },
+      select: { title: true, frozenAt: true, drawPlan: true },
+    });
+    const using = exams.filter(exam => exam.drawPlan && exam.drawPlan.bankId === id);
+    const pending = using.filter(exam => !exam.frozenAt);
+    if (pending.length) {
+      const titles = pending.slice(0, 3).map(exam => '“' + exam.title + '”').join(', ') +
+        (pending.length > 3 ? ' và ' + (pending.length - 3) + ' đề khác' : '');
+      throw new ApiError(
+        409,
+        'Ngân hàng đang được ' + pending.length + ' đề chưa bắt đầu sử dụng: ' + titles +
+          '. Hãy xoá hoặc đổi ngân hàng cho các đề này trước.'
+      );
+    }
+    const questions = await db.bankQuestion.count({ where: { bankId: id } });
+    await db.bankQuestion.deleteMany({ where: { bankId: id } });
+    await db.questionBank.delete({ where: { id } });
+    return { id, name: bank.name, subject: bank.subject, questions, exams: using.length };
+  });
+}
+
 async function changeItems(teacherId, bankId, items, itemId) {
   return withTransactionRetry(async db => {
     await ownedBank(db, teacherId, bankId);
@@ -329,4 +354,5 @@ module.exports = {
   exportBank,
   importBank,
   importItems,
+  remove,
 };

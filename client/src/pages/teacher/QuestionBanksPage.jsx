@@ -161,6 +161,8 @@ export default function QuestionBanksPage() {
   const [editing, setEditing] = useState(null);
   const [draft, setDraft] = useState(null);
   const [removing, setRemoving] = useState(null);
+  const [removingBank, setRemovingBank] = useState(false);
+  const [deletingBank, setDeletingBank] = useState(false);
   const [level, setLevel] = useState('');
   const [section, setSection] = useState('');
   const [query, setQuery] = useState('');
@@ -380,6 +382,22 @@ export default function QuestionBanksPage() {
     }
   };
 
+  const deleteBank = async () => {
+    setDeletingBank(true);
+    try {
+      const response = await examApi.removeBank(id);
+      const removed = response.data.data;
+      toast.success(
+        'Đã xóa ngân hàng' + (removed.questions ? ' và ' + removed.questions + ' câu hỏi' : '')
+      );
+      navigate('/teacher/banks');
+    } catch (reason) {
+      toast.error(getErrorMessage(reason));
+    } finally {
+      setDeletingBank(false);
+    }
+  };
+
   if (error) return <div className="surface p-5">{error} <Button onClick={reload}>Thử lại</Button></div>;
   if (!data || (id ? data.id !== id : !Array.isArray(data))) return <LoadingState label="Đang tải ngân hàng..." />;
 
@@ -466,6 +484,7 @@ export default function QuestionBanksPage() {
           onEditItem={setDraft}
           onRemoveItem={setRemoving}
           onToggle={toggleQuestion}
+          onDelete={() => setRemovingBank(true)}
           deletingId={deletingId}
           togglingId={togglingId}
           syncing={syncing}
@@ -583,6 +602,16 @@ export default function QuestionBanksPage() {
         confirmLabel="Xóa câu" tone="danger" loading={Boolean(deletingId)}
         onClose={() => { if (!deletingId) setRemoving(null); }}
         onConfirm={deleteQuestion} />
+      {id && !Array.isArray(data) && (
+        <ConfirmDialog open={removingBank} title="Xóa ngân hàng câu hỏi?"
+          description={
+            'Toàn bộ ' + data.items.length + ' câu hỏi trong ngân hàng sẽ bị xoá vĩnh viễn. ' +
+            'Đề đã bắt đầu vẫn giữ bản câu hỏi đã chốt; đề chưa bắt đầu phải đổi ngân hàng trước khi xoá.'
+          }
+          confirmLabel="Xóa ngân hàng" tone="danger" loading={deletingBank}
+          onClose={() => { if (!deletingBank) setRemovingBank(false); }}
+          onConfirm={deleteBank} />
+      )}
     </div>
   );
 }
@@ -591,7 +620,7 @@ export function BankDetail({
   bank, busy, level, section, query, page, pageSize,
   onLevel, onSection, onQuery, onPage, onPageSize,
   onEdit, onImport, onImportExcel, onExport, exporting = false,
-  onAdd, onCreateExam, onEditItem, onRemoveItem, onToggle,
+  onAdd, onCreateExam, onEditItem, onRemoveItem, onToggle, onDelete = () => {},
   deletingId = null, togglingId = null, syncing = false, syncError = false, onSync = () => {},
 }) {
   const items = (bank.items || []).filter(item =>
@@ -656,6 +685,11 @@ export function BankDetail({
           <Button size="sm" icon={ClipboardList} disabled={!activeCount || busy} onClick={onCreateExam}
             title={activeCount ? 'Rút câu ngẫu nhiên từ ngân hàng để tạo đề' : 'Cần ít nhất một câu đang sử dụng'}>
             Tạo ca thi
+          </Button>
+          <span className="mx-1 hidden h-6 w-px bg-slate-200 lg:block" />
+          <Button variant="ghost-danger" size="sm" icon={Trash2} disabled={busy} onClick={onDelete}
+            title="Xóa toàn bộ ngân hàng và các câu hỏi bên trong">
+            Xóa ngân hàng
           </Button>
         </div>
       </div>

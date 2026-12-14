@@ -25,6 +25,7 @@ router.post('/banks', validate({ body: bankSchema }), bank.save);
 router.get('/banks/:id', validate({ params: examIdSchema }), bank.get);
 router.get('/banks/:id/export', validate({ params: examIdSchema }), bank.exportBank);
 router.patch('/banks/:id', validate({ params: examIdSchema, body: bankSchema }), bank.save);
+router.delete('/banks/:id', validate({ params: examIdSchema }), bank.remove);
 router.post('/banks/:id/items', validate({ params: examIdSchema, body: bankBatchSchema }), bank.changeItems);
 router.post(
   '/banks/:id/items/import',

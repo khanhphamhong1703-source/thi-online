@@ -102,6 +102,11 @@ const save = asyncHandler(async (req, res) => {
   res.json({ success: true, message: 'Đã lưu ngân hàng', data });
 });
 
+const remove = asyncHandler(async (req, res) => {
+  const data = await bank.remove(req.user.id, req.params.id);
+  res.json({ success: true, message: 'Đã xóa ngân hàng', data });
+});
+
 const changeItems = asyncHandler(async (req, res) => {
   const items = req.method === 'DELETE' ? [] : req.body.items || [req.body];
   const data = await bank.changeItems(req.user.id, req.params.id, items, req.params.itemId);
@@ -139,6 +144,7 @@ module.exports = {
   importBank,
   importItems,
   save,
+  remove,
   changeItems,
   preview,
   correct,
